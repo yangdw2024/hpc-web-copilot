@@ -1,0 +1,9 @@
+# Ignore personal cluster profiles and secrets (keep example template)
+*.profile.env
+!profiles/example.profile.env
+hpc_profile.env
+.hpc_profile.env
+*-cluster-facts.md
+*.env.local
+.DS_Store
+Thumbs.db

@@ -1,0 +1,86 @@
+# hpc-web-copilot
+
+> 面向高校/科研院所 **Web 超算平台**（中科可控 KKVIEW、曙光 AC Console、Open OnDemand、华为 Donau、联想 LiCO 等禁止直连 22 端口 SSH 的 Slurm 集群）的**零硬编码 AI Agent 全流程协同技能**。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+---
+
+## 为什么需要 `hpc-web-copilot`？
+
+国内大量高校和科研院所的 HPC 集群出于安全策略，**屏蔽了外网/校园网直连 22 端口 SSH**，科研人员只能通过浏览器登录 Web 门户（如 KKVIEW / AC Console / Open OnDemand）在网页端上传文件、打开 E-Shell 提交 Slurm 作业。
+
+传统 AI Agent 操作此类平台时往往只能靠“整屏截图 + 鼠标坐标点击 + 模拟键盘逐字输入”，不仅极慢，在 `xterm.js` 网页终端里还极易发生字符乱序、漏字、误点公用目录脚本等风险。
+
+**`hpc-web-copilot` 的解法**：
+1. **持久化 CDP 浏览器 + `xterm.js` 内核直连**：通过独立配置目录拉起 Edge/Chrome CDP 9222 调试端口（绕过 Chromium/Edge 136+ 限制且不干扰日常浏览器），直接向网页终端实例调用 `term.paste()` 注入命令并读取 `term.buffer.active`，实现**毫秒级、零乱序、不抢鼠标焦点**的交互。
+2. **100% 只读集群指纹探针（`probe_cluster.sh`）**：首次接入任意新学校超算时只读探测 OS、调度器、分区、节点规格、`PrivateData` / `pam_slurm_adopt` 机制与已装软件，自动生成可插拔 `hpc_profile.env`。
+3. **通用内核 + 外部 Profile 解耦**：技能本身零硬编码，所有学校/账号/节点配置均存放在外部 `~/.hpc-web-copilot/profiles/` 与超算端的 `hpc_profile.env`。
+4. **公用账号与共享节点安全护栏（`hpc_common.sh`）**：
+   - `ALLOWED_WORKDIR` 越界硬阻断（防止误操作公用账号根目录他人文件）；
+   - `EXCLUDE_NODES` 黑名单硬阻断（防止作业误落入禁用节点）；
+   - 弱 NFS 共享存储自动切换计算节点本地 `/tmp` 暂存 + `trap cleanup EXIT` 异常回收；
+   - 一任务一独立子文件夹批量提交，杜绝 `.chk`/日志互踩。
+5. **6 大常用计算软件开箱即用**：覆盖 **Gaussian 16**、**ORCA 6**、**GROMACS**、**VASP**、**CP2K**、**LAMMPS** 一键提交与状态透视，以及本地 **Multiwfn + VMD** 表面 ESP 后处理衔接。
+
+---
+
+## 目录结构
+
+```text
+hpc-web-copilot/
+├── SKILL.md                          # AI Agent 技能主指令（适配 DSH / Claude Code / Codex）
+├── profiles/
+│   └── example.profile.env           # 零硬编码通用集群配置模板
+├── scripts/
+│   ├── launch_cdp_browser.ps1        # Windows 持久化 CDP Edge/Chrome 一键启动器
+│   ├── probe_cluster.sh              # 100% 只读集群指纹探针（自动生成 profile 初稿）
+│   ├── hpc_common.sh                 # Profile 加载器与目录/节点/配额安全护栏
+│   ├── node_check.sh                 # 绕过 PrivateData=jobs 实时查看目标节点空余核数与内存
+│   ├── watch_job.sh                  # 一键穿透计算节点 /tmp 查看运行中作业实时日志
+│   ├── g16_sub.sh / g16_batch.sh     # Gaussian 16 单任务/批量自动分目录安全提交 + 自动 formchk
+│   ├── chk2fchk.sh                   # 批量安全 .chk -> .fchk 转换作业
+│   ├── orca_sub.sh                   # ORCA (/tmp 加速 + 自动 orca_2mkl 导出 .molden.input)
+│   ├── gmx_sub.sh                    # GROMACS MPI 提交（自动检测 .cpt 断点续算）
+│   ├── vasp_sub.sh                   # VASP 多版本通用提交（支持 vasp_std/gam/ncl）
+│   ├── cp2k_sub.sh                   # CP2K (/tmp 加速 + trap 回收)
+│   ├── lammps_sub.sh                 # LAMMPS 提交脚本
+│   └── multiwfn_esp_pack.ps1         # 本地 Multiwfn -> VMD 表面 ESP 三件套一键生成
+└── references/
+    ├── portal-cdp-xterm-guide.md     # Web 超算 CDP + xterm.js 内核桥接协议
+    └── 00_软件选型总目录.md ~ 07_Conda与编译环境指南.md
+```
+
+---
+
+## 快速开始
+
+### 1. 安装技能到本地 AI Agent（DSH / Claude Code / Codex）
+
+```bash
+git clone https://github.com/yangdw2024/hpc-web-copilot.git ~/.dsh/skills/hpc-web-copilot
+# 若使用 Claude Code / Codex，可复制到对应的 ~/.claude/skills/ 或 ~/.codex/skills/
+```
+
+### 2. 在新集群完成 3 步初始化
+
+1. **拉起持久化 CDP 浏览器并手动登录一次学校超算 SSO**：
+   ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\launch_cdp_browser.ps1 -Channel edge -StartUrl "https://your-hpc-portal-url" -CreateShortcut
+   ```
+2. **只读探测集群环境**：在超算 WebShell 中运行 `bash probe_cluster.sh`，根据输出与 `profiles/example.profile.env` 填写你自己的 `hpc_profile.env`（本地可存放在 `~/.hpc-web-copilot/profiles/<school>.profile.env`）。
+3. **部署超算端脚本**：将 `scripts/*.sh` 与你的 `hpc_profile.env` 上传到超算个人脚本目录并 `chmod +x *.sh`，即可使用 `node_check.sh`、`g16_sub.sh`、`orca_sub.sh`、`gmx_sub.sh`、`vasp_sub.sh` 等全部快捷能力。
+
+---
+
+## 隐私与安全声明
+
+- 本仓库**不包含任何高校内部域名、IP、账号密码、个人路径或个人 Profile**。
+- `.gitignore` 默认忽略所有本地 `*.profile.env`（仅保留 `profiles/example.profile.env` 模板），防止误提交个人集群配置。
+- 首次接入任何集群时，`probe_cluster.sh` 严格只读，不修改任何远程文件、不提交任何计算任务。
+
+---
+
+## License
+
+[MIT](LICENSE)
