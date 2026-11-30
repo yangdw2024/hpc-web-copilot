@@ -4,6 +4,18 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+
+## 一键快速安装 / Quick Install
+
+| 使用场景 | 一行命令（复制即用） |
+|---|---|
+| **DeepSeek Harness (DSH) 原生插件（推荐）** | `dsh plugin add @yangdw2024/hpc-web-copilot`（或在插件市场搜索 `hpc-web-copilot` 一键安装） |
+| **全 AI Agent 一键安装（DSH / Claude Code / Codex / Cursor / Antigravity）** | `npx -y @yangdw2024/hpc-web-copilot`（支持 `--all` / `status` / `uninstall`） |
+| **skills.sh 生态** | `npx skills add yangdw2024/hpc-web-copilot` |
+| **Windows 无 Node.js 一键脚本** | `irm https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.ps1 \| iex` |
+| **macOS / Linux 无 Node.js 一键脚本** | `curl -fsSL https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.sh \| bash` |
+| **离线压缩包** | 前往 [GitHub Releases](https://github.com/yangdw2024/hpc-web-copilot/releases/latest) 下载 `hpc-web-copilot-v1.0.0.zip` 解压到对应 Agent 的 `skills/` 目录 |
+
 ---
 
 ## 为什么需要 `hpc-web-copilot`？

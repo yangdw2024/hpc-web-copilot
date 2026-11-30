@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "高校 Web 超算协同",
+    "description": "零硬编码高校 Web 超算门户（KKVIEW / 曙光 AC Console / Open OnDemand / Slurm）技能与脚本套件，支持 CDP + xterm.js 直连与 6 大计算软件提交。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "HPC web copilot",
+    "description": "Zero-hardcoding skill and scripts for university Web HPC portals (KKVIEW, AC Console, Open OnDemand, Slurm) via CDP and xterm.js bridging.",
+    "detail": "docs/DETAIL.md"
+  }
+}
