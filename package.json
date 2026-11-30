@@ -1,6 +1,6 @@
 {
   "name": "@yangdw2024/hpc-web-copilot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-hardcoding DSH skill bundle & universal installer for university Web HPC portals (KKVIEW / AC Console / Open OnDemand / Donau / LiCO / Slurm) via CDP + xterm.js kernel bridging.",
   "license": "MIT",
   "author": "yangdw2024",
@@ -8,7 +8,7 @@
   "main": "./index.js",
   "icon": "./icon.svg",
   "bin": {
-    "hpc-web-copilot": "./bin/cli.mjs"
+    "hpc-web-copilot": "bin/cli.js"
   },
   "exports": {
     ".": "./index.js",
@@ -18,7 +18,7 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
-    "bin/cli.mjs",
+    "bin/cli.js",
     "locale/*.json",
     "docs/DETAIL.md",
     "icon.svg",
