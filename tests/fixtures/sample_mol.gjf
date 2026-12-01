@@ -1,0 +1,10 @@
+%nprocshared=16
+%mem=48GB
+%chk=sample_mol.chk
+#p b3lyp/6-31G(d) em=gd3bj opt freq
+
+Sample molecule optfreq
+
+0 1
+C   0.000000   0.000000   0.000000
+H   0.000000   0.000000   1.090000

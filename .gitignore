@@ -5,5 +5,9 @@ hpc_profile.env
 .hpc_profile.env
 *-cluster-facts.md
 *.env.local
+__pycache__/
+.pytest_cache/
+tests/.tmp_work/
+*.py[cod]
 .DS_Store
 Thumbs.db

@@ -9,15 +9,19 @@
 从 Chromium / Edge 136+ 起，浏览器出于安全限制**禁止对系统默认用户数据目录开启 `--remote-debugging-port=9222`**（加了参数也会被静默忽略）。
 
 正确解法：
-- 指定独立的 `--user-data-dir="%USERPROFILE%\.dsh\cdp-browser-profile"`（由 `scripts/launch_cdp_browser.ps1` 自动管理）；
+- 指定独立的 `--user-data-dir="~/.dsh/cdp-<channel>-profile"`（由跨平台脚本 `scripts/launch_cdp_browser.mjs` 自动管理，支持 Windows / macOS / Linux；Windows 亦可配合 `scripts/launch_cdp_browser.ps1` 创建桌面快捷方式）；
 - 与用户日常浏览器完全隔离、互不冲突；
 - 登录态、Cookie 与密码持久化保留，只需首次手动登录一次高校 SSO。
 
 ---
 
-## 二、常见 WebShell 终端内核探测与无乱序注入
+## 二、常见 WebShell 终端内核探测与分片无乱序注入
 
-Web 超算终端前端几乎全部基于 **`xterm.js`**（或少量旧版 Open OnDemand 用 `hterm`）。
+Web 超算终端前端几乎全部基于 **`xterm.js`**（或部分 Open OnDemand 页面使用 `hterm` / `iframe`）。完整可复用的实现位于 **`scripts/xterm_bridge.mjs`**（并附 `tests/xterm_bridge.test.mjs` 离线验证了 KKVIEW Vue2、曙光 AC Console Vue3、Open OnDemand `hterm`/`iframe` 与 React Fiber）。
+
+关键工程细节：
+1. **自动折行还原（`isWrapped`）**：从 `term.buffer.active` 提取输出时，若 `line.isWrapped === true` 应拼接回上一行，防止长路径或 `sinfo`/`squeue` 表格被 80 列截断。
+2. **长命令分片粘贴（`pasteChunkedCommand`）**：部分 WebShell 的 WebSocket/PTY 缓冲区在单次粘贴 >512 字节命令时会丢字或乱序。按 256 字符分片间隔 20ms 调用 `term.paste()`，并在命令末尾追加哨兵与退出码回传：`; printf '\n__HPC_DONE_<id>:%d__\n' $?`。
 
 ### 通用 `xterm.js` 实例查找与执行模板（通过 `browser_evaluate` 运行）
 

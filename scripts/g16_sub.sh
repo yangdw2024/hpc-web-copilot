@@ -7,23 +7,33 @@
 
 set -euo pipefail
 
-if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+if [[ $# -lt 1 || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     grep '^# ' "$0" | sed 's/^# //'
     exit 0
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hpc_common.sh
 source "${SCRIPT_DIR}/hpc_common.sh"
 hpc_load_profile "$SCRIPT_DIR"
 hpc_check_workdir
 
-GJF_FILE="$1"
-NCORES="${2:-$G16_DEFAULT_CORES}"
-MEM_GB="${3:-$G16_DEFAULT_MEM_GB}"
-TARGET_NODE="${4:-auto}"
-DRY_RUN="${5:-}"
+DRY_RUN=""
+POS_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--dry-run" ]]; then
+        DRY_RUN="--dry-run"
+    else
+        POS_ARGS+=("$arg")
+    fi
+done
 
-if [[ ! -f "$GJF_FILE" ]]; then
+GJF_FILE="${POS_ARGS[0]:-}"
+NCORES="${POS_ARGS[1]:-$G16_DEFAULT_CORES}"
+MEM_RAW="${POS_ARGS[2]:-$G16_DEFAULT_MEM_GB}"
+TARGET_NODE="${POS_ARGS[3]:-auto}"
+
+if [[ -z "$GJF_FILE" || ! -f "$GJF_FILE" ]]; then
     echo "[ERROR] 找不到输入文件: $GJF_FILE" >&2
     exit 1
 fi
@@ -32,11 +42,13 @@ if [[ "$GJF_FILE" != *.gjf && "$GJF_FILE" != *.com ]]; then
     exit 1
 fi
 
+hpc_validate_pos_int "核数" "$NCORES"
+MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
 hpc_check_limits "$NCORES" "$MEM_GB"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"
 
 # 自动清理 Windows \r 并补齐末尾空行
-sed -i 's/\r$//' "$GJF_FILE"
+hpc_strip_crlf "$GJF_FILE"
 if [[ -n "$(tail -n 1 "$GJF_FILE")" ]]; then
     printf '\n\n' >> "$GJF_FILE"
     echo "[INFO] 已自动为 $GJF_FILE 补齐末尾空行。"
@@ -52,9 +64,13 @@ if [[ -n "$gjf_mem" ]]; then
     echo "[INFO] 输入文件设置: %nprocshared=${gjf_nproc:-未指定}, %mem=$gjf_mem (Slurm --mem=${MEM_GB}G，建议 %mem 约为 --mem 的 80%)"
 fi
 
-JOB_BASE="${GJF_FILE%.*}"
-SLURM_FILE="${JOB_BASE}.slurm"
-JOB_NAME="${JOB_PREFIX}_${JOB_BASE}"
+GJF_DIR="$(cd "$(dirname "$GJF_FILE")" && pwd -P)"
+GJF_NAME="$(basename "$GJF_FILE")"
+JOB_BASE="${GJF_NAME%.*}"
+SAFE_TAG="$(hpc_sanitize_job_name "$JOB_BASE")"
+SLURM_FILE="${GJF_DIR}/${JOB_BASE}.slurm"
+JOB_NAME="$(hpc_sanitize_job_name "${JOB_PREFIX}_${SAFE_TAG}")"
+LOGIN_GUARD="$(hpc_login_node_guard_snippet)"
 
 {
 cat << EOF
@@ -72,7 +88,9 @@ cat << EOF
 #SBATCH -o %j.out
 #SBATCH -e %j.err
 
-INPUT_GJF="${GJF_FILE}"
+${LOGIN_GUARD}
+
+INPUT_GJF="${GJF_NAME}"
 JOB_BASE="${JOB_BASE}"
 
 ulimit -d unlimited
@@ -84,7 +102,8 @@ export SLURM_EXPORT_ENV=ALL
 export OMP_NUM_THREADS=\${SLURM_CPUS_PER_TASK:-1}
 ${G16_ENV_CMD}
 
-cd "\$SLURM_SUBMIT_DIR" || exit 1
+cd "\${SLURM_SUBMIT_DIR:-${GJF_DIR}}" || exit 1
+SUBMIT_DIR="\$(pwd -P)"
 EOF
 
 if [[ "$SCRATCH_MODE" == "tmp" ]]; then
@@ -94,16 +113,16 @@ mkdir -p "\$APP_RUNDIR"
 export GAUSS_SCRDIR="\$APP_RUNDIR"
 
 cleanup() {
-    cp -f "\$APP_RUNDIR/\${JOB_BASE}.log" "\$SLURM_SUBMIT_DIR/" 2>/dev/null || true
-    cp -f "\$APP_RUNDIR"/*.chk "\$SLURM_SUBMIT_DIR/" 2>/dev/null || true
-    cp -f "\$APP_RUNDIR"/*.fchk "\$SLURM_SUBMIT_DIR/" 2>/dev/null || true
-    cp -f "\$APP_RUNDIR/\${SLURM_JOB_ID}.log" "\$SLURM_SUBMIT_DIR/" 2>/dev/null || true
+    cp -f "\$APP_RUNDIR/\${JOB_BASE}.log" "\$SUBMIT_DIR/" 2>/dev/null || true
+    cp -f "\$APP_RUNDIR"/*.chk "\$SUBMIT_DIR/" 2>/dev/null || true
+    cp -f "\$APP_RUNDIR"/*.fchk "\$SUBMIT_DIR/" 2>/dev/null || true
+    cp -f "\$APP_RUNDIR/\${SLURM_JOB_ID}.log" "\$SUBMIT_DIR/" 2>/dev/null || true
     rm -rf "\$APP_RUNDIR"
 }
 trap cleanup EXIT
 
-cp -f "\$SLURM_SUBMIT_DIR/\$INPUT_GJF" "\$APP_RUNDIR/"
-cp -f "\$SLURM_SUBMIT_DIR"/*.chk "\$APP_RUNDIR/" 2>/dev/null || true
+cp -f "\$SUBMIT_DIR/\$INPUT_GJF" "\$APP_RUNDIR/"
+cp -f "\$SUBMIT_DIR"/*.chk "\$APP_RUNDIR/" 2>/dev/null || true
 cd "\$APP_RUNDIR" || exit 1
 EOF
 else
@@ -121,7 +140,8 @@ ${G16_CMD} < "\$INPUT_GJF" > "\${JOB_BASE}.log" 2>&1
 G16_EXIT=\$?
 
 if [ \$G16_EXIT -eq 0 ] && [ -f "\${JOB_BASE}.chk" ] && command -v formchk >/dev/null 2>&1; then
-    formchk ${G16_FORMCHK_FLAGS} "\${JOB_BASE}.chk" "\${JOB_BASE}.fchk"
+    read -r -a FORMCHK_OPTS <<< "${G16_FORMCHK_FLAGS}"
+    formchk "\${FORMCHK_OPTS[@]}" "\${JOB_BASE}.chk" "\${JOB_BASE}.fchk"
 fi
 
 echo "Finished ${G16_CMD} (exit=\$G16_EXIT) at \$(hostname) on: \$(date)" >> "\${SLURM_JOB_ID}.log"
@@ -135,5 +155,5 @@ if [[ "$DRY_RUN" == "--dry-run" ]]; then
     echo "[DRY-RUN] 已生成 $SLURM_FILE (Cluster=${CLUSTER_NAME}, Part=${DEFAULT_PARTITION}, ${NCORES}C/${MEM_GB}G, node=${TARGET_NODE})"
 else
     echo "[SUBMIT] 提交 $SLURM_FILE (Job=${JOB_NAME}, Part=${DEFAULT_PARTITION}, ${NCORES}C/${MEM_GB}G, node=${TARGET_NODE})"
-    sbatch "$SLURM_FILE"
+    (cd "$GJF_DIR" && sbatch "$(basename "$SLURM_FILE")")
 fi

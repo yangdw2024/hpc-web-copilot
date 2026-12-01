@@ -30,12 +30,17 @@
 ```text
 hpc-web-copilot/
 ├── SKILL.md                          # AI Agent 技能主指令（适配 DSH / Claude Code / Codex）
+├── .github/workflows/ci.yml          # ShellCheck + Ruff + Pytest + Node.js 离线 Mock CI
+├── docs/
+│   └── REPLAY_CASE_STUDY.md          # 脱敏全链路实机回放案例（探空→提交→排错→后处理）
 ├── profiles/
 │   └── example.profile.env           # 零硬编码通用集群配置模板
 ├── scripts/
-│   ├── launch_cdp_browser.ps1        # Windows 持久化 CDP Edge/Chrome 一键启动器
+│   ├── launch_cdp_browser.mjs        # 跨平台（Win/macOS/Linux）持久化 CDP 浏览器启动器
+│   ├── launch_cdp_browser.ps1        # Windows 可选桌面快捷方式辅助启动器
+│   ├── xterm_bridge.mjs              # KKVIEW/AC/Open OnDemand xterm.js/hterm 分片粘贴与缓冲区提取
 │   ├── probe_cluster.sh              # 100% 只读集群指纹探针（自动生成 profile 初稿）
-│   ├── hpc_common.sh                 # Profile 加载器与目录/节点/配额安全护栏
+│   ├── hpc_common.sh                 # Profile 加载器与目录/节点/配额/登录节点安全护栏
 │   ├── node_check.sh                 # 绕过 PrivateData=jobs 实时查看目标节点空余核数与内存
 │   ├── watch_job.sh                  # 一键穿透计算节点 /tmp 查看运行中作业实时日志
 │   ├── g16_sub.sh / g16_batch.sh     # Gaussian 16 单任务/批量自动分目录安全提交 + 自动 formchk
@@ -45,7 +50,13 @@ hpc-web-copilot/
 │   ├── vasp_sub.sh                   # VASP 多版本通用提交（支持 vasp_std/gam/ncl）
 │   ├── cp2k_sub.sh                   # CP2K (/tmp 加速 + trap 回收)
 │   ├── lammps_sub.sh                 # LAMMPS 提交脚本
-│   └── multiwfn_esp_pack.ps1         # 本地 Multiwfn -> VMD 表面 ESP 三件套一键生成
+│   ├── multiwfn_esp_pack.py          # 跨平台（Win/macOS/Linux）Multiwfn -> VMD ESP 三件套生成器
+│   ├── multiwfn_esp_pack.ps1         # Windows PowerShell 兼容版 ESP 三件套脚本
+│   └── qc_workflow_bridge.py         # 委托调用 hpc-quantchem-workflow 的零重复解析桥接器
+├── tests/
+│   ├── fixtures/                     # 脱敏 KKVIEW/AC/OOD DOM Mock 与 Slurm 输出样本
+│   ├── xterm_bridge.test.mjs         # Node.js 离线 Mock 测试（DOM 发现/折行还原/分片粘贴/CDP）
+│   └── test_web_copilot_guardrails.py# Pytest 离线回归测试（目录隔离/黑名单//tmp 回收/ESP）
 └── references/
     ├── portal-cdp-xterm-guide.md     # Web 超算 CDP + xterm.js 内核桥接协议
     └── 00_软件选型总目录.md ~ 07_Conda与编译环境指南.md
@@ -64,12 +75,26 @@ git clone https://github.com/yangdw2024/hpc-web-copilot.git ~/.dsh/skills/hpc-we
 
 ### 2. 在新集群完成 3 步初始化
 
-1. **拉起持久化 CDP 浏览器并手动登录一次学校超算 SSO**：
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\launch_cdp_browser.ps1 -Channel edge -StartUrl "https://your-hpc-portal-url" -CreateShortcut
+1. **跨平台拉起持久化 CDP 浏览器并手动登录一次学校超算 SSO**（Windows / macOS / Linux 通用）：
+   ```bash
+   node scripts/launch_cdp_browser.mjs --channel auto --port 9222 --url "https://your-hpc-portal-url"
    ```
+   （Windows 用户如需创建桌面快捷方式，也可使用 `scripts/launch_cdp_browser.ps1 -CreateShortcut`。）
 2. **只读探测集群环境**：在超算 WebShell 中运行 `bash probe_cluster.sh`，根据输出与 `profiles/example.profile.env` 填写你自己的 `hpc_profile.env`（本地可存放在 `~/.hpc-web-copilot/profiles/<school>.profile.env`）。
 3. **部署超算端脚本**：将 `scripts/*.sh` 与你的 `hpc_profile.env` 上传到超算个人脚本目录并 `chmod +x *.sh`，即可使用 `node_check.sh`、`g16_sub.sh`、`orca_sub.sh`、`gmx_sub.sh`、`vasp_sub.sh` 等全部快捷能力。
+
+- 完整脱敏实机运行回放见：[docs/REPLAY_CASE_STUDY.md](docs/REPLAY_CASE_STUDY.md)。
+
+---
+
+## 协同边界：何时使用 `hpc-web-copilot` vs `hpc-quantchem-workflow`
+
+| 场景 / 职责 | `hpc-web-copilot`（本仓库） | [`hpc-quantchem-workflow`](https://github.com/yangdw2024/hpc-quantchem-workflow) |
+|---|---|---|
+| **集群接入方式** | **禁止直连 22 端口 SSH** 的高校 Web 超算门户（KKVIEW / AC Console / Open OnDemand / Donau / LiCO） | **允许直连 SSH**（含校内网 / VPN / 跳板机）的 SGE / Slurm / PBS 集群及 Linux 工作站 |
+| **核心自动化能力** | 跨平台 CDP + `xterm.js` 分片粘贴、`PrivateData=jobs` 探空、公用账号目录隔离与 `/tmp` 暂存 | SSH 免密接入、Multiwfn 11 项跨调度器批处理、登录节点防误跑守卫 |
+| **多软件支持** | **Gaussian 16 / ORCA / GROMACS / VASP / CP2K / LAMMPS** Slurm 提交与透视 | 专注 **Gaussian 16 + Multiwfn + Marcus** 全流程计算与定量分析 |
+| **公共解析模块复用** | 不重复维护解析公式，通过 `scripts/qc_workflow_bridge.py` 委托调用 `hpc-quantchem-workflow` | **唯一权威解析内核**：维护 `.fchk`、`OptFreq`/`TD-DFT`/`Coupling`、`Multiwfn` 与 `Marcus` 公式 |
 
 ---
 

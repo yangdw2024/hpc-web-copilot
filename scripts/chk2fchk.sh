@@ -5,20 +5,38 @@
 # ==============================================================================
 
 set -euo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    grep '^# ' "$0" | sed 's/^# //'
+    exit 0
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hpc_common.sh
 source "${SCRIPT_DIR}/hpc_common.sh"
 hpc_load_profile "$SCRIPT_DIR"
 hpc_check_workdir
 
-TARGET_NODE="${1:-auto}"
-DRY_RUN="${2:-}"
+DRY_RUN=""
+POS_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--dry-run" ]]; then
+        DRY_RUN="--dry-run"
+    else
+        POS_ARGS+=("$arg")
+    fi
+done
+
+TARGET_NODE="${POS_ARGS[0]:-auto}"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"
 SLURM_FILE="chk2fchk_batch.slurm"
+JOB_NAME="$(hpc_sanitize_job_name "${JOB_PREFIX}_chk2fchk")"
+LOGIN_GUARD="$(hpc_login_node_guard_snippet)"
 
 {
 cat << EOF
 #!/bin/bash
-#SBATCH -J "${JOB_PREFIX}_chk2fchk"
+#SBATCH -J "${JOB_NAME}"
 #SBATCH -p ${DEFAULT_PARTITION}
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=${CHK_DEFAULT_CORES}
@@ -30,6 +48,8 @@ EOF
 cat << EOF
 #SBATCH -o chk2fchk-%j.out
 #SBATCH -e chk2fchk-%j.err
+
+${LOGIN_GUARD}
 
 ulimit -d unlimited
 ulimit -s unlimited
@@ -51,6 +71,7 @@ if (( \${#chk_files[@]} == 0 )); then
     exit 0
 fi
 
+read -r -a FORMCHK_OPTS <<< "${G16_FORMCHK_FLAGS}"
 for f in "\${chk_files[@]}"; do
     out="\${f%.chk}.fchk"
     if [[ -f "\$out" ]]; then
@@ -58,7 +79,7 @@ for f in "\${chk_files[@]}"; do
         continue
     fi
     echo "[RUN] formchk ${G16_FORMCHK_FLAGS} \$f -> \$out"
-    formchk ${G16_FORMCHK_FLAGS} "\$f" "\$out"
+    formchk "\${FORMCHK_OPTS[@]}" "\$f" "\$out"
 done
 echo "[DONE] 全部转换完成。"
 EOF

@@ -2,6 +2,7 @@
 # ==============================================================================
 # hpc_common.sh - 通用 Profile 加载器与安全护栏公共库（由各 *_sub.sh source）
 # ==============================================================================
+# shellcheck disable=SC2034
 
 hpc_load_profile() {
     local caller_dir="$1"
@@ -76,12 +77,58 @@ hpc_load_profile() {
     LAMMPS_DEFAULT_MEM_GB="${LAMMPS_DEFAULT_MEM_GB:-64}"
 }
 
+hpc_sanitize_job_name() {
+    local raw="$1"
+    local clean
+    clean="$(printf '%s' "$raw" | tr -c 'A-Za-z0-9._-' '_')"
+    clean="${clean#_}"
+    clean="${clean%_}"
+    if [[ -z "$clean" ]]; then
+        clean="job"
+    elif [[ "$clean" =~ ^[0-9] ]]; then
+        clean="j_${clean}"
+    fi
+    printf '%s' "${clean:0:64}"
+}
+
+hpc_parse_mem_gb() {
+    local val="${1:-}"
+    val="${val%[Gg][Bb]}"
+    val="${val%[Gg]}"
+    if ! [[ "$val" =~ ^[0-9]+$ ]] || (( val < 1 )); then
+        echo "[ERROR] 内存参数必须为正整数 (GB)，例如 64 或 64G，当前: '${1:-}'" >&2
+        exit 1
+    fi
+    printf '%s' "$val"
+}
+
+hpc_validate_pos_int() {
+    local name="$1"
+    local val="${2:-}"
+    if ! [[ "$val" =~ ^[0-9]+$ ]] || (( val < 1 )); then
+        echo "[ERROR] 参数 ${name} 必须为正整数，当前: '${val}'" >&2
+        exit 1
+    fi
+}
+
+hpc_strip_crlf() {
+    local target="$1"
+    local tmp_file
+    tmp_file="${target}.lf.tmp.$$"
+    tr -d '\r' < "$target" > "$tmp_file"
+    mv -f "$tmp_file" "$target"
+}
+
 # 安全边界检查：若配置了 ALLOWED_WORKDIR，拒绝在越界目录（如公用账号根目录）提交
 hpc_check_workdir() {
     if [[ -n "${ALLOWED_WORKDIR:-}" ]]; then
-        local cur_dir
+        local cur_dir allow_norm
         cur_dir="$(pwd -P)"
-        local allow_norm="${ALLOWED_WORKDIR%/}"
+        if [[ -d "${ALLOWED_WORKDIR}" ]]; then
+            allow_norm="$(cd "${ALLOWED_WORKDIR}" && pwd -P)"
+        else
+            allow_norm="${ALLOWED_WORKDIR%/}"
+        fi
         if [[ "$cur_dir" != "$allow_norm" && "$cur_dir" != "$allow_norm/"* ]]; then
             echo "[SAFETY BLOCK] 当前目录 ($cur_dir) 不在允许的工作根目录 ($allow_norm) 内！" >&2
             echo "               为防止污染公用账号根目录，已拒绝提交。请先 cd 到允许目录的子文件夹。" >&2
@@ -114,8 +161,11 @@ hpc_build_node_directives() {
         # 检查目标节点是否在黑名单中
         if [[ -n "$EXCLUDE_NODES" ]]; then
             local IFS=','
+            local ex_clean=""
             for ex in $EXCLUDE_NODES; do
-                if [[ "$target" == "$ex" ]]; then
+                ex_clean="${ex#"${ex%%[![:space:]]*}"}"
+                ex_clean="${ex_clean%"${ex_clean##*[![:space:]]}"}"
+                if [[ "$target" == "$ex_clean" ]]; then
                     echo "[SAFETY BLOCK] 目标节点 '$target' 位于 EXCLUDE_NODES ($EXCLUDE_NODES) 中，严禁提交！" >&2
                     exit 1
                 fi
@@ -125,10 +175,12 @@ hpc_build_node_directives() {
     fi
 
     if [[ -n "$EXCLUDE_NODES" ]]; then
+        local ex_joined
+        ex_joined="$(printf '%s' "$EXCLUDE_NODES" | tr -d '[:space:]')"
         if [[ -n "$lines" ]]; then
-            lines="${lines}"$'\n'"#SBATCH --exclude=${EXCLUDE_NODES}"
+            lines="${lines}"$'\n'"#SBATCH --exclude=${ex_joined}"
         else
-            lines="#SBATCH --exclude=${EXCLUDE_NODES}"
+            lines="#SBATCH --exclude=${ex_joined}"
         fi
     fi
 
@@ -141,4 +193,13 @@ hpc_build_node_directives() {
     fi
 
     printf '%s' "$lines"
+}
+
+hpc_login_node_guard_snippet() {
+    cat << 'GUARD'
+if [ -z "${SLURM_JOB_ID:-}" ] && [ "${HPC_ALLOW_LOCAL:-0}" != "1" ]; then
+    echo "[SAFETY BLOCK] 严禁在登录节点直接执行 .slurm 脚本！请使用 sbatch 提交，或仅在计算节点中设置 HPC_ALLOW_LOCAL=1。" >&2
+    exit 1
+fi
+GUARD
 }

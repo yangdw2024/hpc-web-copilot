@@ -12,16 +12,29 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hpc_common.sh
 source "${SCRIPT_DIR}/hpc_common.sh"
 hpc_load_profile "$SCRIPT_DIR"
 hpc_check_workdir
 
-NCORES="${1:-$VASP_DEFAULT_CORES}"
-MEM_GB="${2:-$VASP_DEFAULT_MEM_GB}"
-VASP_VER="${3:-$VASP_DEFAULT_VER}"
-VASP_BIN="${4:-vasp_std}"
-TARGET_NODE="${5:-auto}"
-DRY_RUN="${6:-}"
+DRY_RUN=""
+POS_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--dry-run" ]]; then
+        DRY_RUN="--dry-run"
+    else
+        POS_ARGS+=("$arg")
+    fi
+done
+
+NCORES="${POS_ARGS[0]:-$VASP_DEFAULT_CORES}"
+MEM_RAW="${POS_ARGS[1]:-$VASP_DEFAULT_MEM_GB}"
+VASP_VER="${POS_ARGS[2]:-$VASP_DEFAULT_VER}"
+VASP_BIN="${POS_ARGS[3]:-vasp_std}"
+TARGET_NODE="${POS_ARGS[4]:-auto}"
+
+hpc_validate_pos_int "核数" "$NCORES"
+MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
 
 for req in INCAR POSCAR POTCAR; do
     [[ ! -f "$req" ]] && { echo "[ERROR] 当前目录缺少必需文件: $req" >&2; exit 1; }
@@ -43,7 +56,8 @@ fi
 
 DIR_TAG="$(basename "$(pwd)")"
 SLURM_FILE="run_vasp.slurm"
-JOB_NAME="${JOB_PREFIX}_vasp_${DIR_TAG}"
+JOB_NAME="$(hpc_sanitize_job_name "${JOB_PREFIX}_vasp_${DIR_TAG}")"
+LOGIN_GUARD="$(hpc_login_node_guard_snippet)"
 
 {
 cat << EOF
@@ -60,6 +74,8 @@ EOF
 cat << EOF
 #SBATCH -o %j.out
 #SBATCH -e %j.err
+
+${LOGIN_GUARD}
 
 ulimit -d unlimited
 ulimit -s unlimited

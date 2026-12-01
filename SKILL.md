@@ -52,20 +52,23 @@ license: MIT
 
 > **严禁默认降级成桌面整屏截图 + 坐标模拟点击 + 键盘逐字 `type`**（慢且在网页终端里极易发生字符乱序！）。
 
-### 第 1 步：拉起或复连持久化 CDP 浏览器（Edge / Chrome 通用）
+### 第 1 步：拉起或复连持久化 CDP 浏览器（Windows / macOS / Linux 通用）
 1. 先用 `mcp__local_browser__browser_status` 和 `browser_tabs` 检查是否已连上本地 CDP 浏览器。
-2. 若未连接、或需要切换到指定浏览器通道（Edge/Chrome），运行通用启动脚本（自动探测已装浏览器、使用 `$env:USERPROFILE\.dsh\cdp-browser-profile` 独立配置目录以绕过 Edge/Chrome 136+ 限制，不影响日常浏览器）：
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\launch_cdp_browser.ps1" -Channel edge -StartUrl "<PORTAL_URL>"
+2. 若未连接、或需要切换到指定浏览器通道（Edge/Chrome/Chromium/Brave），优先运行**跨平台 Node.js 启动器**（自动探测 Windows / macOS / Linux 已装浏览器，使用 `~/.dsh/cdp-<channel>-profile` 独立配置目录以绕过 Edge/Chrome 136+ 限制，不影响日常浏览器）：
+   ```bash
+   node "<skill_dir>/scripts/launch_cdp_browser.mjs" --channel auto --port 9222 --url "<PORTAL_URL>"
    ```
-   - 如需首次在桌面创建一键快捷方式，追加 `-CreateShortcut -ShortcutName "AI协同 Edge"`。
-   - 如端口被空白 Chrome 占用想强制切回 Edge，追加 `-ForceSwitch`。
+   - 如需在 Windows 桌面创建一键快捷方式，可使用可选的 Windows 辅助脚本：
+     ```powershell
+     pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\launch_cdp_browser.ps1" -Channel edge -StartUrl "<PORTAL_URL>" -CreateShortcut -ShortcutName "AI协同 Edge"
+     ```
+   - 如端口被其他浏览器占用想强制切换，追加 `--force-switch`（或 `-ForceSwitch`）。
 
-### 第 2 步：直连 WebShell `xterm.js` 内核（毫秒级零乱序）
-- 详见 `references/portal-cdp-xterm-guide.md`。核心模式：
-  - 通过 `browser_evaluate` 找到页面挂载的 `xterm` 实例（如 KKVIEW/Vue 的 `el.__vue__.term`、或全局/React fiber 中的 `Terminal` 实例）；
-  - 用 **`term.paste(cmd + '\n')`** 一次性无乱序注入带结束哨兵（marker）的命令；
-  - 轮询 `term.buffer.active` 读取完整终端文本；
+### 第 2 步：直连 WebShell `xterm.js` / `hterm` 内核（分片防丢字注入）
+- 详见 `references/portal-cdp-xterm-guide.md` 与 `scripts/xterm_bridge.mjs`。核心模式：
+  - 使用 `findTerminalInstance()` 自动兼容 KKVIEW（Vue 2）、曙光 AC Console（Vue 3）、Open OnDemand（`hterm` / `iframe .xterm`）与 React 终端；
+  - 使用 **`pasteChunkedCommand()`** 将长命令按安全分片（如 256 字符）写入并附带结束哨兵 + 退出码回传（`; printf '\n__HPC_DONE_<id>:%d__\n' $?`），避免 WebSocket 缓冲区丢字或乱序；
+  - 使用 `extractTerminalBuffer()` 还原自动折行（`isWrapped`）的完整终端文本；
   - 探查结束后用 `browser_close_tab` 清理临时打开的终端标签页。
 - 提示用户手工在 WebShell 复制粘贴时，推荐通用快捷键 **`Ctrl + Shift + C`** / **`Ctrl + Shift + V`**（兼容无 Insert 键笔记本键盘）或点击页面自带的“粘贴文本”按钮。
 
@@ -92,8 +95,9 @@ license: MIT
 4. **实时透视监控**：`watch_job.sh [JobID] [-f]`（自动定位运行节点并按 `pam_slurm_adopt` 规则抓取 `/tmp` 最新 SCF 与收敛信息）。
 5. **验收与清理**：检查收敛与虚频（Gaussian 正常终止、无虚频；ORCA `TERMINATED NORMALLY`；VASP `reached required accuracy`）。
 6. **回传波函数/轨迹**：通过 Web 文件管理或 SCP 下载跨平台 `.fchk` / `.molden.input` / `.log` / `.xtc`。
-7. **本地可视化后处理**：
-   - 使用 `scripts/multiwfn_esp_pack.ps1` 一键生成 VMD ESP 所需的 `<前缀>__density.cub`、`<前缀>__totesp.cub`、`<前缀>__surfanalysis.pdb` 及表面定量指标；
+7. **本地可视化后处理与跨技能委托**：
+   - 使用跨平台 **`scripts/multiwfn_esp_pack.py`**（Windows/macOS/Linux 通用，亦保留 `multiwfn_esp_pack.ps1`）一键生成 VMD ESP 所需的 `<前缀>__density.cub`、`<前缀>__totesp.cub`、`<前缀>__surfanalysis.pdb` 及表面定量指标；
+   - Gaussian `.fchk`/OptFreq/TD-DFT/重组能/Marcus 动力学解析统一通过 **`scripts/qc_workflow_bridge.py`** 委托给 **`hpc-quantchem-workflow`**，避免重复维护两套计算解析逻辑；
    - 其他单分子/批量表征（HOMO/LUMO、RDG、电荷、键级、MPP 平面性）联动 `multiwfn-toolkit` 技能。
 
 ---
@@ -101,11 +105,12 @@ license: MIT
 ## 六、目录与资源索引（按需加载）
 
 - **`profiles/example.profile.env`** — 零个人信息通用配置模板（分享/新建集群时复制修改）
-- **`scripts/`** — 全套参数化、零硬编码脚本（均已通过 `bash -n` / PowerShell AST 校验）：
-  - `launch_cdp_browser.ps1`、`probe_cluster.sh`、`hpc_common.sh`
+- **`docs/REPLAY_CASE_STUDY.md`** — 脱敏全链路实机回放案例
+- **`scripts/`** — 全套跨平台、参数化、零硬编码脚本（均已通过 `shellcheck`、`ruff`、`pytest` 与 `node --test` 校验）：
+  - `launch_cdp_browser.mjs`、`launch_cdp_browser.ps1`、`xterm_bridge.mjs`、`probe_cluster.sh`、`hpc_common.sh`
   - `node_check.sh`、`watch_job.sh`、`g16_sub.sh`、`g16_batch.sh`、`chk2fchk.sh`
   - `orca_sub.sh`、`gmx_sub.sh`、`vasp_sub.sh`、`cp2k_sub.sh`、`lammps_sub.sh`
-  - `multiwfn_esp_pack.ps1`
+  - `multiwfn_esp_pack.py`、`multiwfn_esp_pack.ps1`、`qc_workflow_bridge.py`
 - **`references/`** — 通用技术指南与零基础分软件手册：
   - `portal-cdp-xterm-guide.md` — Web 超算 CDP + xterm.js/hterm 通用内核桥接协议
   - `00_软件选型总目录.md` ~ `07_Conda与编译环境指南.md` — 7 大计算软件零基础入门与模板

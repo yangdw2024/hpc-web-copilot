@@ -6,31 +6,47 @@
 
 set -euo pipefail
 
-if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+if [[ $# -lt 1 || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     grep '^# ' "$0" | sed 's/^# //'
     exit 0
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hpc_common.sh
 source "${SCRIPT_DIR}/hpc_common.sh"
 hpc_load_profile "$SCRIPT_DIR"
 hpc_check_workdir
 
-INP_FILE="$1"
-NCORES="${2:-$CP2K_DEFAULT_CORES}"
-MEM_GB="${3:-$CP2K_DEFAULT_MEM_GB}"
-TARGET_NODE="${4:-auto}"
-DRY_RUN="${5:-}"
+DRY_RUN=""
+POS_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--dry-run" ]]; then
+        DRY_RUN="--dry-run"
+    else
+        POS_ARGS+=("$arg")
+    fi
+done
 
-[[ ! -f "$INP_FILE" ]] && { echo "[ERROR] 找不到 CP2K 输入文件: $INP_FILE" >&2; exit 1; }
-sed -i 's/\r$//' "$INP_FILE"
+INP_FILE="${POS_ARGS[0]:-}"
+NCORES="${POS_ARGS[1]:-$CP2K_DEFAULT_CORES}"
+MEM_RAW="${POS_ARGS[2]:-$CP2K_DEFAULT_MEM_GB}"
+TARGET_NODE="${POS_ARGS[3]:-auto}"
+
+[[ -z "$INP_FILE" || ! -f "$INP_FILE" ]] && { echo "[ERROR] 找不到 CP2K 输入文件: $INP_FILE" >&2; exit 1; }
+hpc_validate_pos_int "核数" "$NCORES"
+MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
+hpc_strip_crlf "$INP_FILE"
 
 hpc_check_limits "$NCORES" "$MEM_GB"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"
 
-JOB_BASE="${INP_FILE%.*}"
-SLURM_FILE="${JOB_BASE}_cp2k.slurm"
-JOB_NAME="${JOB_PREFIX}_cp2k_${JOB_BASE}"
+INP_DIR="$(cd "$(dirname "$INP_FILE")" && pwd -P)"
+INP_NAME="$(basename "$INP_FILE")"
+JOB_BASE="${INP_NAME%.*}"
+SAFE_TAG="$(hpc_sanitize_job_name "$JOB_BASE")"
+SLURM_FILE="${INP_DIR}/${JOB_BASE}_cp2k.slurm"
+JOB_NAME="$(hpc_sanitize_job_name "${JOB_PREFIX}_cp2k_${SAFE_TAG}")"
+LOGIN_GUARD="$(hpc_login_node_guard_snippet)"
 
 {
 cat << EOF
@@ -48,7 +64,9 @@ cat << EOF
 #SBATCH -o %j.out
 #SBATCH -e %j.err
 
-export FullNameInputFile="${INP_FILE}"
+${LOGIN_GUARD}
+
+export FullNameInputFile="${INP_NAME}"
 JOB_BASE="${JOB_BASE}"
 
 ulimit -d unlimited
@@ -60,7 +78,8 @@ export SLURM_EXPORT_ENV=ALL
 export OMP_NUM_THREADS=\${SLURM_CPUS_PER_TASK:-1}
 ${CP2K_ENV_CMD}
 
-cd "\$SLURM_SUBMIT_DIR" || exit 1
+cd "\${SLURM_SUBMIT_DIR:-${INP_DIR}}" || exit 1
+SUBMIT_DIR="\$(pwd -P)"
 EOF
 
 if [[ "$SCRATCH_MODE" == "tmp" ]]; then
@@ -69,12 +88,12 @@ APP_RUNDIR="${SCRATCH_ROOT}/\$(whoami).\${SLURM_JOB_ID}"
 mkdir -p "\$APP_RUNDIR"
 
 cleanup() {
-    cp -fr "\$APP_RUNDIR"/* "\$SLURM_SUBMIT_DIR/" 2>/dev/null || true
+    cp -fr "\$APP_RUNDIR"/* "\$SUBMIT_DIR/" 2>/dev/null || true
     rm -rf "\$APP_RUNDIR"
 }
 trap cleanup EXIT
 
-cp -r "\$SLURM_SUBMIT_DIR"/* "\$APP_RUNDIR/"
+cp -r "\$SUBMIT_DIR"/* "\$APP_RUNDIR/"
 cd "\$APP_RUNDIR" || exit 1
 EOF
 fi
@@ -93,5 +112,5 @@ if [[ "$DRY_RUN" == "--dry-run" ]]; then
     echo "[DRY-RUN] 已生成 CP2K 脚本 $SLURM_FILE（未提交）。"
 else
     echo "[SUBMIT] 提交 CP2K: $SLURM_FILE (${NCORES}C/${MEM_GB}G, node=${TARGET_NODE})"
-    sbatch "$SLURM_FILE"
+    (cd "$INP_DIR" && sbatch "$(basename "$SLURM_FILE")")
 fi
