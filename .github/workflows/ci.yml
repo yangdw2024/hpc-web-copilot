@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  validate:
+    name: Shell & DSH Bundle Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Bash syntax & ShellCheck (errors)
+        run: |
+          for f in scripts/*.sh; do
+            bash -n "$f"
+          done
+          shellcheck -S error scripts/*.sh
+      - name: Validate JS, locales & npm package
+        run: |
+          node --check index.js
+          node --check bin/cli.js
+          node -e "for (const f of ['package.json','locale/en-US.json','locale/zh-CN.json']) JSON.parse(require('fs').readFileSync(f,'utf8'));"
+          npm pack --dry-run
