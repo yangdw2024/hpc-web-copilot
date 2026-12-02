@@ -4,6 +4,18 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+
+## 一键快速安装 / Quick Install
+
+| 使用场景 | 一行命令（复制即用） |
+|---|---|
+| **DeepSeek Harness (DSH) 原生插件（推荐）** | `dsh plugin add @yangdw2024/hpc-web-copilot`（或在插件市场搜索 `hpc-web-copilot` 一键安装） |
+| **全 AI Agent 一键安装（DSH / Claude Code / Codex / Cursor / Antigravity）** | `npx -y @yangdw2024/hpc-web-copilot`（支持 `--all` / `status` / `uninstall`） |
+| **skills.sh 生态** | `npx skills add yangdw2024/hpc-web-copilot` |
+| **Windows 无 Node.js 一键脚本** | `irm https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.ps1 \| iex` |
+| **macOS / Linux 无 Node.js 一键脚本** | `curl -fsSL https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.sh \| bash` |
+| **离线压缩包** | 前往 [GitHub Releases](https://github.com/yangdw2024/hpc-web-copilot/releases/latest) 下载 `hpc-web-copilot-v1.0.1.zip` 解压到对应 Agent 的 `skills/` 目录 |
+
 ---
 
 ## 为什么需要 `hpc-web-copilot`？
@@ -32,6 +44,7 @@ hpc-web-copilot/
 ├── SKILL.md                          # AI Agent 技能主指令（适配 DSH / Claude Code / Codex）
 ├── .github/workflows/ci.yml          # ShellCheck + Ruff + Pytest + Node.js 离线 Mock CI
 ├── docs/
+│   ├── DETAIL.md                     # DSH 插件详情页
 │   └── REPLAY_CASE_STUDY.md          # 脱敏全链路实机回放案例（探空→提交→排错→后处理）
 ├── profiles/
 │   └── example.profile.env           # 零硬编码通用集群配置模板

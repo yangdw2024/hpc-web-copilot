@@ -6,7 +6,9 @@ hpc_profile.env
 *-cluster-facts.md
 *.env.local
 __pycache__/
+**/__pycache__/
 .pytest_cache/
+**/.pytest_cache/
 tests/.tmp_work/
 *.py[cod]
 .DS_Store

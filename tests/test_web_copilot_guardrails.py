@@ -17,8 +17,27 @@ import multiwfn_esp_pack as mw_esp
 import qc_workflow_bridge as bridge
 
 
+def _find_bash() -> str | None:
+    if os.name == "nt":
+        git_exe = shutil.which("git")
+        if git_exe:
+            cand = Path(git_exe).resolve().parents[1] / "bin" / "bash.exe"
+            if cand.is_file():
+                return str(cand)
+        for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
+            base = os.environ.get(env_key, "")
+            if base:
+                cand = Path(base) / "Git" / "bin" / "bash.exe"
+                if cand.is_file():
+                    return str(cand)
+    found = shutil.which("bash")
+    if found and os.name == "nt" and "system32" in found.lower():
+        return None
+    return found
+
+
 def _bash_available() -> bool:
-    bash = shutil.which("bash")
+    bash = _find_bash()
     if not bash:
         return False
     try:
@@ -109,6 +128,8 @@ def test_qc_workflow_bridge_help_and_error_handling(work_dir: Path):
 
 @pytest.mark.skipif(not _bash_available(), reason="bash subprocess unavailable in current sandbox")
 def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
+    bash_bin = _find_bash()
+    assert bash_bin is not None
     allowed = work_dir / "shared_root" / "alice"
     job_dir = allowed / "opv_proj" / "mol_a"
     outside_dir = work_dir / "shared_root" / "bob"
@@ -121,11 +142,11 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
             [
                 'CLUSTER_NAME="mock_uni"',
                 'JOB_PREFIX="ALICE"',
-                f'ALLOWED_WORKDIR="{allowed}"',
+                f'ALLOWED_WORKDIR="{allowed.as_posix()}"',
                 'DEFAULT_PARTITION="normal"',
                 'EXCLUDE_NODES="node20, node21"',
                 'SCRATCH_MODE="tmp"',
-                f'SCRATCH_ROOT="{work_dir / "mock_tmp"}"',
+                f'SCRATCH_ROOT="{(work_dir / "mock_tmp").as_posix()}"',
             ]
         )
         + "\n",
@@ -137,15 +158,17 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
     shutil.copy2(FIXTURES_DIR / "sample_mol.gjf", job_dir / "my mol.gjf")
 
     env = os.environ.copy()
-    env["HPC_PROFILE"] = str(prof)
+    env["HPC_PROFILE"] = prof.as_posix()
 
     # 1. Outside ALLOWED_WORKDIR must be hard-blocked
     p_out = subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "g16_sub.sh"), "sample_mol.gjf", "--dry-run"],
+        [bash_bin, (SCRIPTS_DIR / "g16_sub.sh").as_posix(), "sample_mol.gjf", "--dry-run"],
         cwd=str(outside_dir),
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_out.returncode != 0
@@ -153,11 +176,13 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
 
     # 2. Target node inside EXCLUDE_NODES must be hard-blocked
     p_node = subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "g16_sub.sh"), "my mol.gjf", "16", "48G", "node20", "--dry-run"],
+        [bash_bin, (SCRIPTS_DIR / "g16_sub.sh").as_posix(), "my mol.gjf", "16", "48G", "node20", "--dry-run"],
         cwd=str(job_dir),
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_node.returncode != 0
@@ -165,11 +190,13 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
 
     # 3. Inside ALLOWED_WORKDIR with space in filename & flexible --dry-run succeeds
     p_ok = subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "g16_sub.sh"), "my mol.gjf", "--dry-run"],
+        [bash_bin, (SCRIPTS_DIR / "g16_sub.sh").as_posix(), "my mol.gjf", "--dry-run"],
         cwd=str(job_dir),
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_ok.returncode == 0, p_ok.stderr + p_ok.stdout
@@ -184,11 +211,13 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
     env_no_slurm = env.copy()
     env_no_slurm.pop("SLURM_JOB_ID", None)
     p_login = subprocess.run(
-        ["bash", str(slurm_file)],
+        [bash_bin, slurm_file.as_posix()],
         cwd=str(job_dir),
         env=env_no_slurm,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_login.returncode != 0
@@ -197,16 +226,18 @@ def test_public_account_workdir_isolation_and_node_blacklist(work_dir: Path):
 
 @pytest.mark.skipif(not _bash_available(), reason="bash subprocess unavailable in current sandbox")
 def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
+    bash_bin = _find_bash()
+    assert bash_bin is not None
     mock_bin = work_dir / "mock_bin"
     mock_bin.mkdir()
 
     # Mock sinfo, scontrol, squeue
     (mock_bin / "sinfo").write_text(
-        f"#!/bin/bash\ncat '{FIXTURES_DIR / 'slurm_private_sinfo.txt'}'\n",
+        f"#!/bin/bash\ncat '{(FIXTURES_DIR / 'slurm_private_sinfo.txt').as_posix()}'\n",
         encoding="utf-8",
     )
     (mock_bin / "scontrol").write_text(
-        f"#!/bin/bash\nif [[ \"$1\" == 'show' && \"$2\" == 'node' ]]; then cat '{FIXTURES_DIR / 'slurm_scontrol_node01.txt'}'; else echo 'node01'; fi\n",
+        f"#!/bin/bash\nif [[ \"$1\" == 'show' && \"$2\" == 'node' ]]; then cat '{(FIXTURES_DIR / 'slurm_scontrol_node01.txt').as_posix()}'; else echo 'node01'; fi\n",
         encoding="utf-8",
     )
     (mock_bin / "squeue").write_text(
@@ -226,7 +257,7 @@ def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
                 'DEFAULT_PARTITION="normal"',
                 'ALLOWED_NODES="node01"',
                 'SCRATCH_MODE="tmp"',
-                f'SCRATCH_ROOT="{scratch_root}"',
+                f'SCRATCH_ROOT="{scratch_root.as_posix()}"',
                 'G16_CMD="mock_g16"',
             ]
         )
@@ -235,16 +266,18 @@ def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
     )
 
     env = os.environ.copy()
-    env["PATH"] = f"{mock_bin}:{env['PATH']}"
-    env["HPC_PROFILE"] = str(prof)
+    env["PATH"] = f"{mock_bin}{os.pathsep}{env['PATH']}"
+    env["HPC_PROFILE"] = prof.as_posix()
 
     # Test node_check.sh with mocked Slurm
     p_nc = subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "node_check.sh"), "node01"],
+        [bash_bin, (SCRIPTS_DIR / "node_check.sh").as_posix(), "node01"],
         cwd=str(work_dir),
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_nc.returncode == 0, p_nc.stderr
@@ -253,11 +286,13 @@ def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
 
     # Test probe_cluster.sh read-only output
     p_probe = subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "probe_cluster.sh")],
+        [bash_bin, (SCRIPTS_DIR / "probe_cluster.sh").as_posix()],
         cwd=str(work_dir),
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_probe.returncode == 0
@@ -276,7 +311,7 @@ def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
     shutil.copy2(FIXTURES_DIR / "sample_mol.gjf", job_dir / "sample_mol.gjf")
 
     subprocess.run(
-        ["bash", str(SCRIPTS_DIR / "g16_sub.sh"), "sample_mol.gjf", "4", "8G", "--dry-run"],
+        [bash_bin, (SCRIPTS_DIR / "g16_sub.sh").as_posix(), "sample_mol.gjf", "4", "8G", "--dry-run"],
         cwd=str(job_dir),
         env=env,
         check=True,
@@ -284,13 +319,15 @@ def test_tmp_scratch_trap_cleanup_and_mocked_slurm_tools(work_dir: Path):
 
     env_run = env.copy()
     env_run["SLURM_JOB_ID"] = "778899"
-    env_run["SLURM_SUBMIT_DIR"] = str(job_dir)
+    env_run["SLURM_SUBMIT_DIR"] = job_dir.as_posix()
     p_run = subprocess.run(
-        ["bash", str(job_dir / "sample_mol.slurm")],
+        [bash_bin, (job_dir / "sample_mol.slurm").as_posix()],
         cwd=str(job_dir),
         env=env_run,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert p_run.returncode == 2

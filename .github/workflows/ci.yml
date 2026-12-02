@@ -8,7 +8,7 @@ on:
 
 jobs:
   validate:
-    name: ShellCheck, Python & Node.js Offline CI
+    name: ShellCheck, Python, Node.js & DSH Bundle CI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +30,12 @@ jobs:
           python -m py_compile scripts/*.py
           ruff check scripts tests
           pytest -v tests
-      - name: Node.js CDP & xterm.js bridge offline mock tests
+      - name: Node.js CDP/xterm tests, locales & npm package
         run: |
+          node --check index.js
+          node --check bin/cli.js
           node --check scripts/launch_cdp_browser.mjs
           node --check scripts/xterm_bridge.mjs
           node --test tests/xterm_bridge.test.mjs
+          node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('package.json','utf8')); for (const f of fs.readdirSync('locale').filter(x=>x.endsWith('.json'))) JSON.parse(fs.readFileSync('locale/'+f,'utf8'));"
+          npm pack --dry-run
