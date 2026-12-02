@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const CHANNELS = ['edge', 'chrome', 'chromium', 'brave']
@@ -27,21 +27,21 @@ export function getCandidateExecutables(channel, platform = process.platform, en
     const local = env.LOCALAPPDATA || ''
     const map = {
       edge: [
-        join(pfx86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-        join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-        local ? join(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : '',
+        win32.join(pfx86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        win32.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        local ? win32.join(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : '',
       ],
       chrome: [
-        join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        join(pfx86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        local ? join(local, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+        win32.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        win32.join(pfx86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        local ? win32.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
       ],
       brave: [
-        join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-        local ? join(local, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe') : '',
+        win32.join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+        local ? win32.join(local, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe') : '',
       ],
       chromium: [
-        local ? join(local, 'Chromium', 'Application', 'chrome.exe') : '',
+        local ? win32.join(local, 'Chromium', 'Application', 'chrome.exe') : '',
       ],
     }
     return (map[channel] || []).filter(Boolean)
@@ -52,11 +52,11 @@ export function getCandidateExecutables(channel, platform = process.platform, en
     const map = {
       edge: [
         '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-        join(home, 'Applications', 'Microsoft Edge.app', 'Contents', 'MacOS', 'Microsoft Edge'),
+        posix.join(home, 'Applications', 'Microsoft Edge.app', 'Contents', 'MacOS', 'Microsoft Edge'),
       ],
       chrome: [
         '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        join(home, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'),
+        posix.join(home, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'),
       ],
       brave: [
         '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
