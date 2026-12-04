@@ -35,7 +35,7 @@ TARGET_NODE="${POS_ARGS[3]:-auto}"
 [[ -z "$INP_FILE" || ! -f "$INP_FILE" ]] && { echo "[ERROR] 找不到输入文件: $INP_FILE" >&2; exit 1; }
 hpc_validate_pos_int "核数" "$NCORES"
 MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
-hpc_strip_crlf "$INP_FILE"
+[[ "$DRY_RUN" != "--dry-run" ]] && hpc_strip_crlf "$INP_FILE"
 
 pal_n=$(grep -iEo 'nprocs[[:space:]]+[0-9]+' "$INP_FILE" | head -n1 | awk '{print $2}' || true)
 if [[ -n "$pal_n" && "$pal_n" -gt "$NCORES" ]]; then

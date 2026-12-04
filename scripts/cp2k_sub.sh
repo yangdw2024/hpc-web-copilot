@@ -35,7 +35,7 @@ TARGET_NODE="${POS_ARGS[3]:-auto}"
 [[ -z "$INP_FILE" || ! -f "$INP_FILE" ]] && { echo "[ERROR] 找不到 CP2K 输入文件: $INP_FILE" >&2; exit 1; }
 hpc_validate_pos_int "核数" "$NCORES"
 MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
-hpc_strip_crlf "$INP_FILE"
+[[ "$DRY_RUN" != "--dry-run" ]] && hpc_strip_crlf "$INP_FILE"
 
 hpc_check_limits "$NCORES" "$MEM_GB"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"

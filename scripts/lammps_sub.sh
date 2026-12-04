@@ -35,7 +35,7 @@ TARGET_NODE="${POS_ARGS[3]:-auto}"
 [[ -z "$IN_FILE" || ! -f "$IN_FILE" ]] && { echo "[ERROR] 找不到 LAMMPS 输入文件: $IN_FILE" >&2; exit 1; }
 hpc_validate_pos_int "核数" "$NCORES"
 MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
-hpc_strip_crlf "$IN_FILE"
+[[ "$DRY_RUN" != "--dry-run" ]] && hpc_strip_crlf "$IN_FILE"
 
 hpc_check_limits "$NCORES" "$MEM_GB"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"

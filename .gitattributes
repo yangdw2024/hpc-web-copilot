@@ -1,10 +1,1 @@
-* text=auto
-*.sh text eol=lf
-*.slurm text eol=lf
-*.env text eol=lf
-*.py text eol=lf
-*.mjs text eol=lf
-*.js text eol=lf
-*.md text eol=lf
-*.ps1 text eol=crlf
-tests/fixtures/** linguist-vendored
+* text=auto eol=lf

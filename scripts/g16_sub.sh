@@ -47,11 +47,13 @@ MEM_GB="$(hpc_parse_mem_gb "$MEM_RAW")"
 hpc_check_limits "$NCORES" "$MEM_GB"
 NODE_DIRECTIVES="$(hpc_build_node_directives "$TARGET_NODE")"
 
-# 自动清理 Windows \r 并补齐末尾空行
-hpc_strip_crlf "$GJF_FILE"
-if [[ -n "$(tail -n 1 "$GJF_FILE")" ]]; then
-    printf '\n\n' >> "$GJF_FILE"
-    echo "[INFO] 已自动为 $GJF_FILE 补齐末尾空行。"
+# 自动清理 Windows \r 并补齐末尾空行（--dry-run 下跳过原地改写，保持只读）
+if [[ "$DRY_RUN" != "--dry-run" ]]; then
+    hpc_strip_crlf "$GJF_FILE"
+    if [[ -n "$(tail -n 1 "$GJF_FILE")" ]]; then
+        printf '\n\n' >> "$GJF_FILE"
+        echo "[INFO] 已自动为 $GJF_FILE 补齐末尾空行。"
+    fi
 fi
 
 # 校对 .gjf 内部 %nprocshared 与 %mem

@@ -53,12 +53,12 @@ license: MIT
 > **严禁默认降级成桌面整屏截图 + 坐标模拟点击 + 键盘逐字 `type`**（慢且在网页终端里极易发生字符乱序！）。
 
 ### 第 1 步：拉起或复连持久化 CDP 浏览器（Windows / macOS / Linux 通用）
-1. 先用 `mcp__local_browser__browser_status` 和 `browser_tabs` 检查是否已连上本地 CDP 浏览器。
+1. 先用 `mcp__local_browser__browser_status` 和 `browser_tabs` 检查是否已连上本地 CDP 浏览器（也兼容其他支持 CDP 的浏览器控制工具）。
 2. 若未连接、或需要切换到指定浏览器通道（Edge/Chrome/Chromium/Brave），优先运行**跨平台 Node.js 启动器**（自动探测 Windows / macOS / Linux 已装浏览器，使用 `~/.dsh/cdp-<channel>-profile` 独立配置目录以绕过 Edge/Chrome 136+ 限制，不影响日常浏览器）：
    ```bash
    node "<skill_dir>/scripts/launch_cdp_browser.mjs" --channel auto --port 9222 --url "<PORTAL_URL>"
    ```
-   - 如需在 Windows 桌面创建一键快捷方式，可使用可选的 Windows 辅助脚本：
+   - 如需在 Windows 桌面创建一键快捷方式，可使用可选的 Windows PowerShell 辅助脚本 `scripts/launch_cdp_browser.ps1`：
      ```powershell
      pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\launch_cdp_browser.ps1" -Channel edge -StartUrl "<PORTAL_URL>" -CreateShortcut -ShortcutName "AI协同 Edge"
      ```
@@ -96,9 +96,9 @@ license: MIT
 5. **验收与清理**：检查收敛与虚频（Gaussian 正常终止、无虚频；ORCA `TERMINATED NORMALLY`；VASP `reached required accuracy`）。
 6. **回传波函数/轨迹**：通过 Web 文件管理或 SCP 下载跨平台 `.fchk` / `.molden.input` / `.log` / `.xtc`。
 7. **本地可视化后处理与跨技能委托**：
-   - 使用跨平台 **`scripts/multiwfn_esp_pack.py`**（Windows/macOS/Linux 通用，亦保留 `multiwfn_esp_pack.ps1`）一键生成 VMD ESP 所需的 `<前缀>__density.cub`、`<前缀>__totesp.cub`、`<前缀>__surfanalysis.pdb` 及表面定量指标；
+   - 使用跨平台 **`scripts/multiwfn_esp_pack.py`**（Windows/macOS/Linux 通用，另附 Windows PowerShell 辅助脚本 `multiwfn_esp_pack.ps1`）一键生成 VMD ESP 所需的 `<前缀>__density.cub`、`<前缀>__totesp.cub`、`<前缀>__surfanalysis.pdb` 及表面定量指标；
    - Gaussian `.fchk`/OptFreq/TD-DFT/重组能/Marcus 动力学解析统一通过 **`scripts/qc_workflow_bridge.py`** 委托给 **`hpc-quantchem-workflow`**，避免重复维护两套计算解析逻辑；
-   - 其他单分子/批量表征（HOMO/LUMO、RDG、电荷、键级、MPP 平面性）联动 `multiwfn-toolkit` 技能。
+   - 其他单分子/批量表征（HOMO/LUMO、RDG、电荷、键级、MPP 平面性）可按需联动外部可选技能 `multiwfn-toolkit`。
 
 ---
 
