@@ -1,6 +1,6 @@
 {
   "name": "@yangdw2024/hpc-web-copilot",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-hardcoding Antigravity 2.0 & DSH plugin + universal installer for university Web HPC portals (KKVIEW / AC Console / Open OnDemand / Donau / LiCO via CDP + xterm.js) and SSH clusters (Slurm / SGE / PBS).",
   "license": "MIT",
   "author": "yangdw2024",

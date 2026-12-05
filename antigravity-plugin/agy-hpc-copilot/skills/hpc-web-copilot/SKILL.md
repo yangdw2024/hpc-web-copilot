@@ -1,7 +1,7 @@
 ---
 name: hpc-web-copilot
 slug: hpc-web-copilot
-version: 1.1.0
+version: 1.1.1
 displayName: 通用高校 Web & SSH 超算平台（Slurm / SGE / PBS / E-Shell）全流程协同技能
 summary: "Zero-hardcoding, profile-driven universal copilot for Web-portal HPC clusters (KKVIEW / Sugon AC Console / Open OnDemand / Donau / LiCO) and SSH clusters (Slurm / SGE / PBS). Includes an Antigravity 2.0 Sidecar Aux Pane console, persistent CDP Edge/Chrome + xterm.js bridging, 100% read-only cluster auto-discovery, shared-account guardrails, local /tmp scratch staging, and unified submitters for Gaussian 16, ORCA, GROMACS, VASP, CP2K, and LAMMPS."
 description: "零硬编码、面向全国高校/科研院所 Web 超算平台（中科可控 KKVIEW、曙光 AC Console、Open OnDemand、华为 Donau、联想 LiCO 等禁止直连 22 端口 SSH 的 Slurm 集群）与直连 SSH 集群（Slurm / SGE / PBS）的通用全流程协同技能（附 Antigravity 2.0 侧边控制台）。核心能力包括：① 独立配置目录的持久化 CDP Edge/Chrome 与网页终端 xterm.js 内核直连（毫秒级零误点，替代截图模拟点击）；② SSH 免密只读节点空位与队列透视；③ 100% 只读集群指纹探针（probe_cluster.sh）自动生成可插拔 profile.env；④ 公用账号目录隔离、节点白名单/黑名单防误占、本地 /tmp 高速暂存与 trap 异常回收护栏；⑤ 参数化支持 Gaussian 16、ORCA、GROMACS、VASP、CP2K、LAMMPS 提交、实时监控与本地 Multiwfn/VMD 后处理。当用户提到“学校超算”“高校 HPC”“Web 超算门户”“KKVIEW”“E-Shell”“Open OnDemand”“Slurm/SGE/PBS 提交/查空位”“在超算跑 Gaussian/ORCA/GROMACS/VASP/CP2K/LAMMPS”或“连接超算浏览器/SSH 集群”时使用。"

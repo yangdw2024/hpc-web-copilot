@@ -1098,13 +1098,33 @@ export function createSidecarHtml() {
   $('genScriptBtn').addEventListener('click', () => { void handleGenerateScript(); });
   $('copyScriptBtn').addEventListener('click', async () => {
     if (!lastScript) await handleGenerateScript();
-    if (navigator.clipboard && lastScript) {
-      try {
+    if (!lastScript) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(lastScript);
         showToast(lang === 'zh' ? '脚本已复制到剪贴板' : 'Script copied to clipboard', 'ok');
-      } catch {
-        showToast(lang === 'zh' ? '请手动全选上方脚本复制' : 'Select and copy script above', 'warn');
+        return;
       }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = lastScript;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) {
+        showToast(lang === 'zh' ? '脚本已复制到剪贴板' : 'Script copied to clipboard', 'ok');
+        return;
+      }
+    } catch {}
+    try {
+      await api('/api/clipboard/copy', { text: lastScript });
+      showToast(lang === 'zh' ? '脚本已复制到系统剪贴板' : 'Script copied to OS clipboard', 'ok');
+    } catch (err) {
+      showToast((lang === 'zh' ? '复制失败: ' : 'Copy failed: ') + err.message, 'err');
     }
   });
   $('sendScriptBtn').addEventListener('click', async () => {

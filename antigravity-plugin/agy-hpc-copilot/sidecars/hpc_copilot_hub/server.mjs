@@ -97,6 +97,7 @@ export async function startServer({
   registerPostOnly('/api/cdp/launch', data => activeService.cdpLaunch(data));
   registerPostOnly('/api/ssh/status', data => activeService.sshStatus(data));
   registerPostOnly('/api/script/generate', data => activeService.generateScript(data));
+  registerPostOnly('/api/clipboard/copy', data => activeService.clipboardCopy(data));
 
   await app.run();
   return app;

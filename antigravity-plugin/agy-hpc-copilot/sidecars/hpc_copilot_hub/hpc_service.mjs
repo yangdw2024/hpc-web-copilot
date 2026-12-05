@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -806,7 +806,33 @@ export async function probeSshCluster(profile, execImpl = execFileAsync) {
   };
 }
 
-export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopback, execImpl = execFileAsync } = {}) {
+export function copyToSystemClipboard(text, spawnSyncImpl = spawnSync) {
+  const payload = String(text ?? '');
+  if (!payload) throw new Error('Clipboard text cannot be empty');
+  if (payload.length > 65536) throw new Error('Clipboard text exceeds 64KB limit');
+  const attempts = process.platform === 'win32'
+    ? [['clip.exe', []]]
+    : process.platform === 'darwin'
+      ? [['pbcopy', []]]
+      : [['wl-copy', []], ['xclip', ['-selection', 'clipboard']], ['xsel', ['--clipboard', '--input']]];
+  for (const [bin, args] of attempts) {
+    try {
+      const res = spawnSyncImpl(bin, args, {
+        input: payload,
+        encoding: 'utf8',
+        timeout: 3000,
+        windowsHide: true,
+        shell: false,
+      });
+      if (res.status === 0) return { ok: true, backend: bin };
+    } catch {
+      // try next utility
+    }
+  }
+  throw new Error('No OS clipboard utility succeeded');
+}
+
+export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopback, execImpl = execFileAsync, spawnSyncImpl = spawnSync } = {}) {
   const profilesDir = resolveProfilesDir(env);
   return {
     profilesDir,
@@ -815,7 +841,7 @@ export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopb
       return {
         ok: true,
         plugin: 'agy-hpc-copilot',
-        version: '1.1.0',
+        version: '1.1.1',
         platform: process.platform,
         profilesDir,
         profileCount: profiles.length,
@@ -866,6 +892,9 @@ export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopb
         profile = found ? found.data : DEFAULT_PROFILE;
       }
       return generateJobScript(profile || DEFAULT_PROFILE, data?.params || data);
+    },
+    clipboardCopy(data = {}) {
+      return copyToSystemClipboard(data.text, spawnSyncImpl);
     },
   };
 }

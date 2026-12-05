@@ -1,7 +1,7 @@
 {
   "name": "agy-hpc-copilot",
   "displayName": "HPC Web & SSH Copilot",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-hardcoding Antigravity 2.0 plugin for university Web HPC portals (KKVIEW / Sugon AC / Open OnDemand / Donau / LiCO via CDP + xterm.js) and SSH clusters (Slurm / SGE / PBS), with live Sidecar cluster profiles, node/job console, safety guardrails, and Gaussian 16 / ORCA / GROMACS / VASP / CP2K / LAMMPS job generation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
