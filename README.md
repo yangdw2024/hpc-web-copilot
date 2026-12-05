@@ -9,12 +9,13 @@
 
 | 使用场景 | 一行命令（复制即用） |
 |---|---|
-| **DeepSeek Harness (DSH) 原生插件（推荐）** | `dsh plugin add @yangdw2024/hpc-web-copilot`（或在插件市场搜索 `hpc-web-copilot` 一键安装） |
-| **全 AI Agent 一键安装（DSH / Claude Code / Codex / Cursor / Antigravity）** | `npx -y @yangdw2024/hpc-web-copilot`（支持 `--all` / `status` / `uninstall`） |
+| **Antigravity 2.0 原生插件（含右侧 HPC Copilot 控制台 + 技能）** | `npx -y @yangdw2024/hpc-web-copilot install --targets agy-plugin`（或运行 `antigravity-plugin/install.bat` / `install.sh`） |
+| **DeepSeek Harness (DSH) 原生插件** | `dsh plugin add @yangdw2024/hpc-web-copilot`（或在插件市场搜索 `hpc-web-copilot` 一键安装） |
+| **全 AI Agent 一键安装（Antigravity / DSH / Claude Code / Codex / Cursor）** | `npx -y @yangdw2024/hpc-web-copilot`（支持 `--all` / `status` / `uninstall`） |
 | **skills.sh 生态** | `npx skills add yangdw2024/hpc-web-copilot` |
 | **Windows 无 Node.js 一键脚本** | `irm https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.ps1 \| iex` |
 | **macOS / Linux 无 Node.js 一键脚本** | `curl -fsSL https://raw.githubusercontent.com/yangdw2024/hpc-web-copilot/main/scripts/install.sh \| bash` |
-| **离线压缩包** | 前往 [GitHub Releases](https://github.com/yangdw2024/hpc-web-copilot/releases/latest) 下载 `hpc-web-copilot-v1.0.1.zip` 解压到对应 Agent 的 `skills/` 目录 |
+| **离线压缩包** | 前往 [GitHub Releases](https://github.com/yangdw2024/hpc-web-copilot/releases/latest) 下载最新版本压缩包解压到对应 Agent 目录 |
 
 ---
 
@@ -41,7 +42,11 @@
 
 ```text
 hpc-web-copilot/
-├── SKILL.md                          # AI Agent 技能主指令（适配 DSH / Claude Code / Codex）
+├── SKILL.md                          # AI Agent 技能主指令（适配 Antigravity / DSH / Claude Code / Codex）
+├── antigravity-plugin/               # Antigravity 2.0 原生插件（右侧 HPC Copilot Sidecar 控制台 + 一键安装器 + 测试）
+│   ├── agy-hpc-copilot/              # plugin.json + sidecars/hpc_copilot_hub/ + skills/hpc-web-copilot/
+│   ├── install.ps1 / install.bat / install.sh
+│   └── test/sidecar.test.mjs         # Fail-Closed 鉴权 / Profile 护栏 / 脚本生成 / UI 编译全量测试
 ├── .github/workflows/ci.yml          # ShellCheck + Ruff + Pytest + Node.js 离线 Mock CI
 ├── docs/
 │   ├── DETAIL.md                     # DSH 插件详情页

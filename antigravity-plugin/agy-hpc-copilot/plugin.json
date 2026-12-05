@@ -1,0 +1,15 @@
+{
+  "name": "agy-hpc-copilot",
+  "displayName": "HPC Web & SSH Copilot",
+  "version": "1.1.0",
+  "description": "Zero-hardcoding Antigravity 2.0 plugin for university Web HPC portals (KKVIEW / Sugon AC / Open OnDemand / Donau / LiCO via CDP + xterm.js) and SSH clusters (Slurm / SGE / PBS), with live Sidecar cluster profiles, node/job console, safety guardrails, and Gaussian 16 / ORCA / GROMACS / VASP / CP2K / LAMMPS job generation.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "读取本地 ~/.hpc-web-copilot/profiles/ 集群配置，帮我检查当前超算空余节点和排队作业状态。",
+    "这是我第一次连接学校 Web 超算门户，请拉起持久化 CDP 浏览器并运行只读 probe_cluster.sh 自动生成集群 Profile。",
+    "帮我按照安全护栏生成一份 Gaussian 16 或 ORCA 的 Slurm 提交脚本，使用本地 /tmp 暂存并做好异常回收。"
+  ],
+  "author": "yangdw2024",
+  "homepage": "https://github.com/yangdw2024/hpc-web-copilot#readme",
+  "repository": "https://github.com/yangdw2024/hpc-web-copilot"
+}

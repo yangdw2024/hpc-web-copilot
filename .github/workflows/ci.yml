@@ -20,22 +20,32 @@ jobs:
           node-version: "22"
       - name: Bash syntax & ShellCheck
         run: |
-          for f in scripts/*.sh; do
+          for f in scripts/*.sh antigravity-plugin/install.sh; do
             bash -n "$f"
           done
-          shellcheck -x -S warning scripts/*.sh
+          shellcheck -x -S warning scripts/*.sh antigravity-plugin/install.sh
       - name: Python syntax, lint & guardrail pytest suite
         run: |
           python -m pip install --upgrade pip pytest ruff
           python -m py_compile scripts/*.py
           ruff check scripts tests
           pytest -v tests
-      - name: Node.js CDP/xterm tests, locales & npm package
+      - name: Node.js CDP/xterm tests, Antigravity Sidecar tests, locales & npm package
         run: |
           node --check index.js
           node --check bin/cli.js
           node --check scripts/launch_cdp_browser.mjs
           node --check scripts/xterm_bridge.mjs
+          node --check antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/hpc_service.mjs
+          node --check antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/server.mjs
+          node --check antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/ui.mjs
           node --test tests/xterm_bridge.test.mjs
+          node --test antigravity-plugin/test/sidecar.test.mjs
+          bash antigravity-plugin/install.sh --plugin-dir /tmp/agy-hpc-smoke
+          test -f /tmp/agy-hpc-smoke/plugin.json
+          test -f /tmp/agy-hpc-smoke/sidecars/hpc_copilot_hub/sidecar.json
+          test -f /tmp/agy-hpc-smoke/skills/hpc-web-copilot/SKILL.md
+          test -f /tmp/agy-hpc-smoke/skills/hpc-web-copilot/scripts/launch_cdp_browser.mjs
+          bash antigravity-plugin/install.sh --plugin-dir /tmp/agy-hpc-smoke --uninstall
           node -e "const fs=require('fs'); JSON.parse(fs.readFileSync('package.json','utf8')); for (const f of fs.readdirSync('locale').filter(x=>x.endsWith('.json'))) JSON.parse(fs.readFileSync('locale/'+f,'utf8'));"
           npm pack --dry-run
