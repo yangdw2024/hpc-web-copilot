@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software in your research, please cite it as below."
+type: software
+title: "hpc-web-copilot"
+version: "1.1.1"
+date-released: "2026-12-07"
+license: "MIT"
+repository-code: "https://github.com/yangdw2024/hpc-web-copilot"
+url: "https://github.com/yangdw2024/hpc-web-copilot"
+authors:
+  - family-names: "Yang"
+    given-names: "dw"
+    orcid: "https://orcid.org/0009-0006-6247-4924"
+abstract: "Zero-hardcoding AI Agent copilot for university Web HPC portals (KKVIEW/AC Console/Open OnDemand/Slurm) via CDP + xterm.js kernel bridging"
+keywords:
+  - "agent-skill"
+  - "gaussian"
+  - "hpc"
+  - "kkview"
+  - "multiwfn"
+  - "open-ondemand"
+  - "slurm"
+  - "web-hpc"
