@@ -4,6 +4,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![HPC Web & SSH Copilot Antigravity Sidecar Demo](docs/media/demo.gif)
+
 
 ## 一键快速安装 / Quick Install
 
