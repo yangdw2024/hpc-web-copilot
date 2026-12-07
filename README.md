@@ -3,6 +3,7 @@
 > 面向高校/科研院所 **Web 超算平台**（中科可控 KKVIEW、曙光 AC Console、Open OnDemand、华为 Donau、联想 LiCO 等禁止直连 22 端口 SSH 的 Slurm 集群）的**零硬编码 AI Agent 全流程协同技能**。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24932721.svg)](https://doi.org/10.5281/zenodo.24932721)
 
 ![HPC Web & SSH Copilot Antigravity Sidecar Demo](docs/media/demo.gif)
 
