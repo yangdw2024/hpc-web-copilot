@@ -145,8 +145,30 @@ function uninstallFrom(dest, dryRun) {
 
 function parseCliArgs(rawArgv) {
   const known = new Set(['install', 'status', 'uninstall', 'path', 'profiles', 'probe', 'gen-job', 'qr-handoff'])
+  const boolFlags = new Set(['--all', '--dry-run', '--write', '--json', '--begin', '--complete'])
+  const valueFlags = new Map([
+    ['--targets', 'targets'],
+    ['--dir', 'dir'],
+    ['--id', 'id'],
+    ['--port', 'port'],
+    ['--software', 'software'],
+    ['--scheduler', 'scheduler'],
+    ['--cores', 'cores'],
+    ['--mem-gb', 'memGb'],
+    ['--job-name', 'jobName'],
+    ['--input-file', 'inputFile'],
+    ['--workdir', 'workdir'],
+    ['--node', 'node'],
+    ['--partition', 'partition'],
+    ['--walltime', 'walltime'],
+    ['--out', 'out'],
+    ['--url', 'url'],
+    ['--qr-selector', 'qrSelector'],
+    ['--url-contains', 'urlContains'],
+    ['--ttl-sec', 'ttlSec'],
+  ])
   const argv = [...rawArgv]
-  const cmd = argv.length > 0 && known.has(argv[0]) ? argv.shift() : 'install'
+  let cmd = 'install'
   const opts = {
     all: false,
     dryRun: false,
@@ -174,36 +196,42 @@ function parseCliArgs(rawArgv) {
     urlContains: '',
     ttlSec: '',
   }
+  let cmdPicked = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--all') opts.all = true
-    else if (a === '--dry-run') opts.dryRun = true
-    else if (a === '--write') opts.write = true
-    else if (a === '--json') opts.json = true
-    else if (a === '--begin') opts.begin = true
-    else if (a === '--complete') opts.complete = true
-    else if (a === '--targets' && argv[i + 1]) opts.targets = argv[++i]
-    else if (a === '--dir' && argv[i + 1]) opts.dir = argv[++i]
-    else if (a === '--id' && argv[i + 1]) opts.id = argv[++i]
-    else if (a === '--port' && argv[i + 1]) opts.port = argv[++i]
-    else if (a === '--software' && argv[i + 1]) opts.software = argv[++i]
-    else if (a === '--scheduler' && argv[i + 1]) opts.scheduler = argv[++i]
-    else if (a === '--cores' && argv[i + 1]) opts.cores = argv[++i]
-    else if (a === '--mem-gb' && argv[i + 1]) opts.memGb = argv[++i]
-    else if (a === '--job-name' && argv[i + 1]) opts.jobName = argv[++i]
-    else if (a === '--input-file' && argv[i + 1]) opts.inputFile = argv[++i]
-    else if (a === '--workdir' && argv[i + 1]) opts.workdir = argv[++i]
-    else if (a === '--node' && argv[i + 1]) opts.node = argv[++i]
-    else if (a === '--partition' && argv[i + 1]) opts.partition = argv[++i]
-    else if (a === '--walltime' && argv[i + 1]) opts.walltime = argv[++i]
-    else if (a === '--out' && argv[i + 1]) opts.out = argv[++i]
-    else if (a === '--url' && argv[i + 1]) opts.url = argv[++i]
-    else if (a === '--qr-selector' && argv[i + 1]) opts.qrSelector = argv[++i]
-    else if (a === '--url-contains' && argv[i + 1]) opts.urlContains = argv[++i]
-    else if (a === '--ttl-sec' && argv[i + 1]) opts.ttlSec = argv[++i]
-    else {
-      throw new Error(`Unknown argument: ${a}`)
+    if (!a.startsWith('-') && !cmdPicked && known.has(a)) {
+      cmd = a
+      cmdPicked = true
+      continue
     }
+    if (boolFlags.has(a)) {
+      if (a === '--all') opts.all = true
+      else if (a === '--dry-run') opts.dryRun = true
+      else if (a === '--write') opts.write = true
+      else if (a === '--json') opts.json = true
+      else if (a === '--begin') opts.begin = true
+      else if (a === '--complete') opts.complete = true
+      continue
+    }
+    const eq = a.indexOf('=')
+    if (eq !== -1) {
+      const flag = a.slice(0, eq)
+      const val = a.slice(eq + 1)
+      const prop = valueFlags.get(flag)
+      if (prop) {
+        opts[prop] = val
+        continue
+      }
+    }
+    const prop = valueFlags.get(a)
+    if (prop) {
+      if (i + 1 >= argv.length) {
+        throw new Error(`Missing value for ${a}`)
+      }
+      opts[prop] = argv[++i]
+      continue
+    }
+    throw new Error(`Unknown argument: ${a}`)
   }
   return { cmd, opts }
 }
@@ -355,7 +383,10 @@ async function run() {
           stage,
           cdpUrl,
           portalUrl: opts.url || null,
-          delegatedCmd: ['local-browser-mcp', ...cliArgs],
+          delegatedCmd: [
+            ...(stage === 'begin' && opts.url ? [['local-browser-mcp', 'open', opts.url, '--cdp-url', cdpUrl, '--no-auto-launch', '--json']] : []),
+            ['local-browser-mcp', ...cliArgs],
+          ],
         }
         if (opts.json) emitJsonOk(preview)
         else console.log(JSON.stringify(preview, null, 2))
@@ -367,6 +398,23 @@ async function run() {
         if (opts.json) emitJsonErr('cdp_offline', `No CDP browser listening on ${cdpUrl}`, 'Run launch_cdp_browser.mjs first or pass --dry-run.')
         else console.error(`No CDP browser listening on ${cdpUrl}`)
         return 1
+      }
+
+      if (stage === 'begin' && opts.url) {
+        const openRes = spawnSync(lbmBin, ['open', opts.url, '--cdp-url', cdpUrl, '--no-auto-launch', '--json'], {
+          encoding: 'utf8',
+          shell: process.platform === 'win32',
+          windowsHide: true,
+        })
+        if (openRes.error || openRes.status !== 0) {
+          if (opts.json) {
+            if (openRes.stdout?.trim()) console.log(openRes.stdout.trim())
+            else emitJsonErr('qr_open_failed', openRes.error?.message || openRes.stderr?.trim() || `Failed to open ${opts.url}`)
+          } else {
+            console.error(openRes.error?.message || openRes.stderr?.trim() || `Failed to open ${opts.url}`)
+          }
+          return openRes.status || 1
+        }
       }
 
       const res = spawnSync(lbmBin, cliArgs, {
@@ -382,6 +430,10 @@ async function run() {
       }
       if (res.stdout?.trim()) {
         console.log(res.stdout.trim())
+      } else if (res.status !== 0) {
+        const errMsg = res.stderr?.trim() || `local-browser-mcp exited with status ${res.status}`
+        if (opts.json) emitJsonErr('qr_handoff_failed', errMsg, 'Verify CDP browser and target tab.')
+        else console.error(errMsg)
       }
       return res.status ?? 0
     }

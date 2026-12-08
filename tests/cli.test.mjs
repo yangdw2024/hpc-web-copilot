@@ -168,12 +168,26 @@ test('hpc-web-copilot pure CLI status, profiles, probe --dry-run, and gen-job gu
     assert.equal(badWorkdirJson.error.code, 'guardrail_blocked')
 
     // 7. qr-handoff --dry-run --json aligns with local-browser-mcp two-stage QR
-    const qrDry = runCli(['qr-handoff', '--begin', '--port', '9222', '--ttl-sec', '120', '--dry-run', '--json'], env)
+    const qrDry = runCli(['qr-handoff', '--begin', '--port', '9222', '--ttl-sec', '120', '--url', 'https://vpn.example.edu', '--dry-run', '--json'], env)
     assert.equal(qrDry.status, 0, qrDry.stderr)
     const qrJson = JSON.parse(qrDry.stdout)
     assert.equal(qrJson.ok, true)
     assert.equal(qrJson.data.stage, 'begin')
-    assert.ok(qrJson.data.delegatedCmd.includes('wait-for-human'))
+    assert.equal(qrJson.data.portalUrl, 'https://vpn.example.edu')
+    assert.ok(qrJson.data.delegatedCmd.some(cmd => cmd.includes('wait-for-human')))
+    assert.ok(qrJson.data.delegatedCmd.some(cmd => cmd.includes('open')))
+
+    // 8. Flags before subcommand & --flag=value syntax
+    const preFlag = runCli(['--json', 'status'], env)
+    assert.equal(preFlag.status, 0, preFlag.stderr)
+    assert.equal(JSON.parse(preFlag.stdout).ok, true)
+
+    const eqFlag = runCli(['probe', '--id=cluster_a', '--port=9222', '--dry-run', '--json'], env)
+    assert.equal(eqFlag.status, 0, eqFlag.stderr)
+    const eqJson = JSON.parse(eqFlag.stdout)
+    assert.equal(eqJson.ok, true)
+    assert.equal(eqJson.data.profileId, 'cluster_a')
+    assert.equal(eqJson.data.cdpPort, 9222)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
