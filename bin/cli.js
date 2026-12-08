@@ -1,8 +1,19 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  DEFAULT_PROFILE,
+  generateJobScript,
+  listProfiles,
+  probeCdp,
+  probeSshCluster,
+  resolveProfilesDir,
+  validatePort,
+  validateProfileId,
+} from '../antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/hpc_service.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PKG_ROOT = resolve(__dirname, '..')
@@ -27,27 +38,39 @@ const TARGETS = [
   { id: 'antigravity', kind: 'skill', label: 'Antigravity Skill (~/.gemini/config/skills)', root: join(HOME, '.gemini', 'config'), dir: join(HOME, '.gemini', 'config', 'skills', SKILL_NAME) },
 ]
 
+function emitJsonOk(data) {
+  console.log(JSON.stringify({ ok: true, data }, null, 2))
+}
+
+function emitJsonErr(code, message, hint = '') {
+  console.log(JSON.stringify({ ok: false, error: { code, message, hint } }, null, 2))
+}
+
 function printHelp() {
-  console.log(`${PKG_JSON.name} v${PKG_JSON.version} — One-click installer for ${SKILL_NAME} & ${AGY_PLUGIN_NAME}
+  console.log(`${PKG_JSON.name} v${PKG_JSON.version} — Agent-First HPC CLI & Installer for ${SKILL_NAME} & ${AGY_PLUGIN_NAME}
 
 Usage:
-  npx -y ${PKG_NAME} [install] [--all] [--targets agy-plugin,dsh,claude,codex,cursor,agents,antigravity] [--dir <path>] [--dry-run]
-  npx -y ${PKG_NAME} status
-  npx -y ${PKG_NAME} uninstall [--all] [--targets ...] [--dir <path>]
-  npx -y ${PKG_NAME} path
+  hpc-web-copilot [install] [--all] [--targets ...] [--dir <path>] [--dry-run]
+  hpc-web-copilot status [--json]
+  hpc-web-copilot profiles [--dir <path>] [--json]
+  hpc-web-copilot probe [--id <profile>] [--port 9222] [--dir <path>] [--dry-run] [--json]
+  hpc-web-copilot gen-job [--id <profile>] [--software gaussian|orca|gromacs|vasp|cp2k|lammps]
+                          [--scheduler slurm|sge|pbs] [--cores N] [--mem-gb N] [--job-name NAME]
+                          [--input-file FILE] [--workdir DIR] [--node auto|NODE]
+                          [--partition PART] [--walltime TIME] [--out FILE] [--dry-run] [--write] [--json]
+  hpc-web-copilot qr-handoff [--begin|--complete] [--url <portal>] [--port 9222]
+                             [--qr-selector <css>] [--url-contains <sub>] [--ttl-sec 180] [--out FILE] [--json]
+  hpc-web-copilot uninstall [--all] [--targets ...] [--dir <path>]
+  hpc-web-copilot path
 
 Options:
   --all              Install/uninstall across all supported AI agent directories
   --targets <list>   Comma-separated target ids (agy-plugin,dsh,claude,codex,cursor,agents,antigravity)
-  --dir <path>       Custom destination skill directory
-  --dry-run          Preview actions without writing files
+  --dir <path>       Custom destination skill/profiles directory
+  --dry-run          Preview actions without writing files or touching remote clusters
+  --write            Persist generated job script to --out (for gen-job; preview by default)
+  --json             Output strict {ok, data, error} JSON envelope to stdout
   -h, --help         Show this help message
-
-Antigravity 2.0 native plugin (Sidecar Aux Pane + Skill):
-  npx -y ${PKG_NAME} install --targets agy-plugin
-
-DSH native plugin alternative:
-  dsh plugin add ${PKG_NAME}
 
 Repository: https://github.com/${REPO_SLUG}
 `)
@@ -61,8 +84,7 @@ function selectTargets(args) {
     const wanted = new Set(args.targets.split(',').map(s => s.trim().toLowerCase()).filter(Boolean))
     const picked = TARGETS.filter(t => wanted.has(t.id))
     if (picked.length === 0) {
-      console.error('No valid target matched:', args.targets)
-      process.exit(1)
+      throw new Error(`No valid target matched: ${args.targets}`)
     }
     return picked
   }
@@ -74,8 +96,7 @@ function selectTargets(args) {
 function installTarget(target, dryRun) {
   if (target.kind === 'agy-plugin') {
     if (!existsSync(join(AGY_PLUGIN_SRC, 'plugin.json'))) {
-      console.error(`[error] Antigravity plugin source not found: ${AGY_PLUGIN_SRC}`)
-      process.exit(1)
+      throw new Error(`Antigravity plugin source not found: ${AGY_PLUGIN_SRC}`)
     }
     if (dryRun) {
       console.log(`[dry-run] Would install ${AGY_PLUGIN_NAME} -> ${target.dir}`)
@@ -122,45 +143,305 @@ function uninstallFrom(dest, dryRun) {
   console.log(`[ok] Removed ${dest}`)
 }
 
-const argv = process.argv.slice(2)
-if (argv.includes('-h') || argv.includes('--help')) {
-  printHelp()
-  process.exit(0)
+function parseCliArgs(rawArgv) {
+  const known = new Set(['install', 'status', 'uninstall', 'path', 'profiles', 'probe', 'gen-job', 'qr-handoff'])
+  const argv = [...rawArgv]
+  const cmd = argv.length > 0 && known.has(argv[0]) ? argv.shift() : 'install'
+  const opts = {
+    all: false,
+    dryRun: false,
+    write: false,
+    json: false,
+    begin: false,
+    complete: false,
+    targets: '',
+    dir: '',
+    id: '',
+    port: '',
+    software: '',
+    scheduler: '',
+    cores: '',
+    memGb: '',
+    jobName: '',
+    inputFile: '',
+    workdir: '',
+    node: '',
+    partition: '',
+    walltime: '',
+    out: '',
+    url: '',
+    qrSelector: '',
+    urlContains: '',
+    ttlSec: '',
+  }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--all') opts.all = true
+    else if (a === '--dry-run') opts.dryRun = true
+    else if (a === '--write') opts.write = true
+    else if (a === '--json') opts.json = true
+    else if (a === '--begin') opts.begin = true
+    else if (a === '--complete') opts.complete = true
+    else if (a === '--targets' && argv[i + 1]) opts.targets = argv[++i]
+    else if (a === '--dir' && argv[i + 1]) opts.dir = argv[++i]
+    else if (a === '--id' && argv[i + 1]) opts.id = argv[++i]
+    else if (a === '--port' && argv[i + 1]) opts.port = argv[++i]
+    else if (a === '--software' && argv[i + 1]) opts.software = argv[++i]
+    else if (a === '--scheduler' && argv[i + 1]) opts.scheduler = argv[++i]
+    else if (a === '--cores' && argv[i + 1]) opts.cores = argv[++i]
+    else if (a === '--mem-gb' && argv[i + 1]) opts.memGb = argv[++i]
+    else if (a === '--job-name' && argv[i + 1]) opts.jobName = argv[++i]
+    else if (a === '--input-file' && argv[i + 1]) opts.inputFile = argv[++i]
+    else if (a === '--workdir' && argv[i + 1]) opts.workdir = argv[++i]
+    else if (a === '--node' && argv[i + 1]) opts.node = argv[++i]
+    else if (a === '--partition' && argv[i + 1]) opts.partition = argv[++i]
+    else if (a === '--walltime' && argv[i + 1]) opts.walltime = argv[++i]
+    else if (a === '--out' && argv[i + 1]) opts.out = argv[++i]
+    else if (a === '--url' && argv[i + 1]) opts.url = argv[++i]
+    else if (a === '--qr-selector' && argv[i + 1]) opts.qrSelector = argv[++i]
+    else if (a === '--url-contains' && argv[i + 1]) opts.urlContains = argv[++i]
+    else if (a === '--ttl-sec' && argv[i + 1]) opts.ttlSec = argv[++i]
+    else {
+      throw new Error(`Unknown argument: ${a}`)
+    }
+  }
+  return { cmd, opts }
 }
 
-const cmd = ['install', 'status', 'uninstall', 'path'].includes(argv[0]) ? argv.shift() : 'install'
-const opts = { all: false, dryRun: false, targets: '', dir: '' }
-for (let i = 0; i < argv.length; i++) {
-  const a = argv[i]
-  if (a === '--all') opts.all = true
-  else if (a === '--dry-run') opts.dryRun = true
-  else if (a === '--targets' && argv[i + 1]) opts.targets = argv[++i]
-  else if (a === '--dir' && argv[i + 1]) opts.dir = argv[++i]
-  else {
-    console.error('Unknown argument:', a)
+function loadProfileById(profilesDir, id) {
+  if (!id) return null
+  const safeId = validateProfileId(id)
+  const found = listProfiles(profilesDir).find(p => p.id === safeId)
+  if (!found) {
+    throw new Error(`Profile "${safeId}" not found under ${profilesDir}`)
+  }
+  return found
+}
+
+async function run() {
+  const rawArgv = process.argv.slice(2)
+  if (rawArgv.includes('-h') || rawArgv.includes('--help')) {
     printHelp()
-    process.exit(1)
+    return 0
+  }
+  if (rawArgv.includes('-v') || rawArgv.includes('--version')) {
+    console.log(PKG_JSON.version)
+    return 0
+  }
+
+  let parsed
+  try {
+    parsed = parseCliArgs(rawArgv)
+  } catch (err) {
+    if (rawArgv.includes('--json')) emitJsonErr('invalid_args', err.message, 'Run hpc-web-copilot --help.')
+    else {
+      console.error(err.message)
+      printHelp()
+    }
+    return 2
+  }
+
+  const { cmd, opts } = parsed
+  const profilesDir = opts.dir ? resolve(opts.dir) : resolveProfilesDir(process.env)
+
+  try {
+    if (cmd === 'path') {
+      if (opts.json) emitJsonOk({ path: SKILL_SRC })
+      else console.log(SKILL_SRC)
+      return 0
+    }
+
+    if (cmd === 'profiles') {
+      const profiles = listProfiles(profilesDir)
+      const data = { profilesDir, count: profiles.length, profiles }
+      if (opts.json) emitJsonOk(data)
+      else console.log(JSON.stringify(data, null, 2))
+      return 0
+    }
+
+    if (cmd === 'probe') {
+      const found = opts.id ? loadProfileById(profilesDir, opts.id) : null
+      const profile = found?.data || null
+      const cdpPort = validatePort(opts.port || profile?.CDP_PORT || 9222, 9222)
+      const transport = profile?.TRANSPORT || 'web-cdp'
+
+      if (opts.dryRun) {
+        const plan = {
+          dryRun: true,
+          profileId: found?.id || null,
+          profilesDir,
+          transport,
+          scheduler: profile?.SCHEDULER || 'slurm',
+          cdpPort,
+          sshHost: profile?.SSH_HOST || null,
+          portalUrl: profile?.PORTAL_URL || null,
+          readOnly: true,
+        }
+        if (opts.json) emitJsonOk(plan)
+        else console.log(JSON.stringify(plan, null, 2))
+        return 0
+      }
+
+      if (transport === 'ssh' && profile?.SSH_HOST) {
+        const sshRes = await probeSshCluster(profile)
+        if (opts.json) emitJsonOk({ mode: 'ssh', profileId: found.id, ...sshRes })
+        else console.log(JSON.stringify(sshRes, null, 2))
+        return 0
+      }
+
+      const cdpRes = await probeCdp(cdpPort)
+      const payload = { mode: 'web-cdp', profileId: found?.id || null, ...cdpRes }
+      if (opts.json) emitJsonOk(payload)
+      else console.log(JSON.stringify(payload, null, 2))
+      return 0
+    }
+
+    if (cmd === 'gen-job') {
+      const found = opts.id ? loadProfileById(profilesDir, opts.id) : null
+      const profile = found?.data || DEFAULT_PROFILE
+      const res = generateJobScript(profile, {
+        software: opts.software || 'gaussian',
+        scheduler: opts.scheduler || profile.SCHEDULER || 'slurm',
+        cores: opts.cores || undefined,
+        memGb: opts.memGb || undefined,
+        jobName: opts.jobName || undefined,
+        inputFile: opts.inputFile || undefined,
+        workdir: opts.workdir || undefined,
+        node: opts.node || 'auto',
+        partition: opts.partition || undefined,
+        walltime: opts.walltime || undefined,
+      })
+
+      if (res.guardrails?.level === 'block') {
+        const blocked = res.guardrails.checks.filter(c => c.severity === 'block').map(c => c.message).join('; ')
+        if (opts.json) emitJsonErr('guardrail_blocked', blocked || 'Blocked by cluster guardrails', 'Check ALLOWED_WORKDIR and EXCLUDE_NODES in profile.')
+        else console.error(`[BLOCKED] ${blocked}`)
+        return 1
+      }
+
+      const shouldWrite = Boolean(opts.write && !opts.dryRun && opts.out)
+      let writtenPath = null
+      if (shouldWrite) {
+        writtenPath = resolve(opts.out)
+        mkdirSync(dirname(writtenPath), { recursive: true })
+        writeFileSync(writtenPath, res.script, 'utf8')
+      }
+
+      const payload = {
+        ...res,
+        profileId: found?.id || null,
+        dryRun: !shouldWrite,
+        writtenPath,
+      }
+      if (opts.json) emitJsonOk(payload)
+      else console.log(shouldWrite ? `[ok] Wrote ${writtenPath}` : res.script)
+      return 0
+    }
+
+    if (cmd === 'qr-handoff') {
+      const stage = opts.complete ? 'complete' : 'begin'
+      const cdpPort = validatePort(opts.port || 9222, 9222)
+      const cdpUrl = `http://127.0.0.1:${cdpPort}`
+      const lbmBin = process.platform === 'win32' ? 'local-browser-mcp.cmd' : 'local-browser-mcp'
+      const cliArgs = ['wait-for-human', `--${stage}`, '--cdp-url', cdpUrl, '--no-auto-launch', '--json']
+      if (opts.qrSelector) cliArgs.push('--qr-selector', opts.qrSelector)
+      if (opts.urlContains) cliArgs.push('--url-contains', opts.urlContains)
+      if (opts.ttlSec) cliArgs.push('--ttl-sec', opts.ttlSec)
+      if (opts.out) cliArgs.push('--out', resolve(opts.out))
+
+      if (opts.dryRun) {
+        const preview = {
+          dryRun: true,
+          stage,
+          cdpUrl,
+          portalUrl: opts.url || null,
+          delegatedCmd: ['local-browser-mcp', ...cliArgs],
+        }
+        if (opts.json) emitJsonOk(preview)
+        else console.log(JSON.stringify(preview, null, 2))
+        return 0
+      }
+
+      const probe = await probeCdp(cdpPort)
+      if (!probe.online) {
+        if (opts.json) emitJsonErr('cdp_offline', `No CDP browser listening on ${cdpUrl}`, 'Run launch_cdp_browser.mjs first or pass --dry-run.')
+        else console.error(`No CDP browser listening on ${cdpUrl}`)
+        return 1
+      }
+
+      const res = spawnSync(lbmBin, cliArgs, {
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+        windowsHide: true,
+      })
+      if (res.error) {
+        const msg = `local-browser-mcp CLI unavailable (${res.error.message}). Install local-browser-mcp >= 0.12.0 for two-stage QR capture.`
+        if (opts.json) emitJsonErr('local_browser_missing', msg, 'Run: npm i -g local-browser-mcp')
+        else console.error(msg)
+        return 1
+      }
+      if (res.stdout?.trim()) {
+        console.log(res.stdout.trim())
+      }
+      return res.status ?? 0
+    }
+
+    if (cmd === 'status') {
+      const profiles = listProfiles(profilesDir)
+      const targetStates = TARGETS.map(t => {
+        const marker = t.kind === 'agy-plugin' ? 'plugin.json' : 'SKILL.md'
+        const installed = existsSync(join(t.dir, marker))
+        const detected = existsSync(t.root)
+        return {
+          id: t.id,
+          kind: t.kind,
+          installed,
+          detected,
+          dir: t.dir,
+        }
+      })
+      if (opts.json) {
+        emitJsonOk({
+          name: PKG_JSON.name,
+          version: PKG_JSON.version,
+          skill: SKILL_NAME,
+          plugin: AGY_PLUGIN_NAME,
+          profilesDir,
+          profileCount: profiles.length,
+          targets: targetStates,
+        })
+        return 0
+      }
+      console.log(`${PKG_JSON.name} v${PKG_JSON.version} (skill: ${SKILL_NAME}, plugin: ${AGY_PLUGIN_NAME})`)
+      for (const t of targetStates) {
+        const state = t.installed ? 'INSTALLED' : t.detected ? 'detected (not installed)' : 'not detected'
+        console.log(`  - ${t.id.padEnd(12)} ${state.padEnd(26)} ${t.dir}`)
+      }
+      return 0
+    }
+
+    if (cmd === 'uninstall') {
+      const list = selectTargets(opts)
+      for (const t of list) uninstallFrom(t.dir, opts.dryRun)
+      return 0
+    }
+
+    const list = selectTargets(opts)
+    console.log(`Installing ${SKILL_NAME} / ${AGY_PLUGIN_NAME} v${PKG_JSON.version}...`)
+    for (const t of list) installTarget(t, opts.dryRun)
+    console.log(`\nDone! Restart or reload your AI agent to use ${AGY_PLUGIN_NAME} / /${SKILL_NAME}.`)
+    return 0
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (opts.json) emitJsonErr('cli_error', msg, 'Run hpc-web-copilot --help for usage.')
+    else console.error(`[error] ${msg}`)
+    return 1
   }
 }
 
-if (cmd === 'path') {
-  console.log(SKILL_SRC)
-} else if (cmd === 'status') {
-  console.log(`${PKG_JSON.name} v${PKG_JSON.version} (skill: ${SKILL_NAME}, plugin: ${AGY_PLUGIN_NAME})`)
-  for (const t of TARGETS) {
-    const marker = t.kind === 'agy-plugin' ? 'plugin.json' : 'SKILL.md'
-    const installed = existsSync(join(t.dir, marker))
-    const detected = existsSync(t.root)
-    const state = installed ? 'INSTALLED' : detected ? 'detected (not installed)' : 'not detected'
-    console.log(`  - ${t.id.padEnd(12)} ${state.padEnd(26)} ${t.dir}`)
-  }
-} else if (cmd === 'uninstall') {
-  const list = selectTargets(opts)
-  for (const t of list) uninstallFrom(t.dir, opts.dryRun)
-} else {
-  const list = selectTargets(opts)
-  console.log(`Installing ${SKILL_NAME} / ${AGY_PLUGIN_NAME} v${PKG_JSON.version}...`)
-  for (const t of list) installTarget(t, opts.dryRun)
-  console.log(`
-Done! Restart or reload your AI agent to use ${AGY_PLUGIN_NAME} / /${SKILL_NAME}.`)
-}
+run()
+  .then(code => process.exit(code))
+  .catch(err => {
+    console.error(`[fatal] ${err instanceof Error ? err.message : String(err)}`)
+    process.exit(1)
+  })

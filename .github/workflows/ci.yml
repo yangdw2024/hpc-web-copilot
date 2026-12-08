@@ -40,7 +40,10 @@ jobs:
           node --check antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/server.mjs
           node --check antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/ui.mjs
           node --test tests/xterm_bridge.test.mjs
+          node --test tests/cli.test.mjs
           node --test antigravity-plugin/test/sidecar.test.mjs
+          node bin/cli.js profiles --json
+          node bin/cli.js gen-job --software gaussian --cores 16 --mem-gb 64 --json
           bash antigravity-plugin/install.sh --plugin-dir /tmp/agy-hpc-smoke
           test -f /tmp/agy-hpc-smoke/plugin.json
           test -f /tmp/agy-hpc-smoke/sidecars/hpc_copilot_hub/sidecar.json

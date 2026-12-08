@@ -841,7 +841,7 @@ export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopb
       return {
         ok: true,
         plugin: 'agy-hpc-copilot',
-        version: '1.1.1',
+        version: '1.2.0',
         platform: process.platform,
         profilesDir,
         profileCount: profiles.length,

@@ -1,7 +1,7 @@
 ---
 name: hpc-web-copilot
 slug: hpc-web-copilot
-version: 1.1.1
+version: 1.2.0
 displayName: 通用高校 Web 超算平台（Slurm / E-Shell）全流程协同技能
 summary: "Zero-hardcoding, profile-driven universal copilot for Web-portal HPC clusters (KKVIEW / Sugon AC Console / Open OnDemand / Donau / LiCO / Slurm) where direct SSH is firewalled. Uses persistent CDP Edge/Chrome + WebShell xterm.js kernel bridging, 100% read-only cluster auto-discovery, shared-account safety guardrails, local /tmp scratch acceleration, and unified submitters for Gaussian 16, ORCA, GROMACS, VASP, CP2K, LAMMPS, plus local Multiwfn/VMD post-processing."
 description: "零硬编码、面向全国高校/科研院所 Web 超算平台（中科可控 KKVIEW、曙光 AC Console、Open OnDemand、华为 Donau、联想 LiCO 等禁止直连 22 端口 SSH 的 Slurm 集群）的通用全流程协同技能。核心能力包括：① 自动拉起独立配置目录的持久化 CDP Edge/Chrome 并直连网页终端 xterm.js 内核（毫秒级零误点，替代低速桌面截图模拟点击）；② 100% 只读集群指纹探针（probe_cluster.sh）自动识别硬件拓扑、分区、节点限额、PrivateData/pam_slurm_adopt 机制与软件栈并生成可插拔 hpc_profile.env；③ 公用账号目录隔离、节点白名单/黑名单防误占、本地 /tmp 高速暂存与 trap 异常回收护栏；④ 参数化一键支持 Gaussian 16、ORCA、GROMACS、VASP、CP2K、LAMMPS 提交、实时进度透视与本地 Multiwfn/VMD 后处理。当用户提到“学校超算”“高校 HPC”“Web 超算门户”“KKVIEW”“E-Shell”“Open OnDemand”“Slurm 提交/查空位”“在超算跑 Gaussian/ORCA/GROMACS/VASP/CP2K/LAMMPS”或“连接本地 AI协同 Edge/Chrome 操控超算”时使用。"
@@ -63,6 +63,7 @@ license: MIT
      pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\launch_cdp_browser.ps1" -Channel edge -StartUrl "<PORTAL_URL>" -CreateShortcut -ShortcutName "AI协同 Edge"
      ```
    - 如端口被其他浏览器占用想强制切换，追加 `--force-switch`（或 `-ForceSwitch`）。
+   - **WebVPN / 门户二维码两段式扫码接管（支持手机/Web 端远程扫码）**：若门户弹出校园网 WebVPN 二维码或人机验证，使用 `hpc-web-copilot qr-handoff --begin --port 9222 --ttl-sec 180 --json`（或 `local-browser-mcp wait-for-human --begin`）截取干净二维码并回传 TTL，扫码后执行 `hpc-web-copilot qr-handoff --complete --json` 校验登录态。
 
 ### 第 2 步：直连 WebShell `xterm.js` / `hterm` 内核（分片防丢字注入）
 - 详见 `references/portal-cdp-xterm-guide.md` 与 `scripts/xterm_bridge.mjs`。核心模式：
@@ -114,3 +115,17 @@ license: MIT
 - **`references/`** — 通用技术指南与零基础分软件手册：
   - `portal-cdp-xterm-guide.md` — Web 超算 CDP + xterm.js/hterm 通用内核桥接协议
   - `00_软件选型总目录.md` ~ `07_Conda与编译环境指南.md` — 7 大计算软件零基础入门与模板
+
+---
+
+## 七、Agent-First 纯 CLI 表面（零 MCP Schema 税，v1.2.0）
+
+无需加载 Sidecar 或 MCP Tool Schema，终端 Agent 可直接调用 `hpc-web-copilot` 读取外部 `~/.hpc-web-copilot/profiles/` 并执行只读探测与安全脚本生成（统一 `{ok, data, error}` JSON 契约，严格保留零硬编码与全部安全护栏）：
+
+```bash
+hpc-web-copilot status --json
+hpc-web-copilot profiles --json
+hpc-web-copilot probe --id <profile_id> --dry-run --json
+hpc-web-copilot gen-job --id <profile_id> --software gaussian --cores 32 --mem-gb 120 --workdir "<ALLOWED_WORKDIR>/job1" --json
+hpc-web-copilot qr-handoff --begin --port 9222 --ttl-sec 180 --json
+```
