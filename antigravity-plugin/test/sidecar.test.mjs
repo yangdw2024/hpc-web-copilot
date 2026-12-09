@@ -344,3 +344,13 @@ test('startServer enforces POST-only 405 and token auth with mock or real sideca
   assert.equal(gen.ok, true);
   assert.match(gen.script, /#SBATCH --ntasks-per-node=16/);
 });
+
+test('v1.2.1 regressions: CITATION.cff version sync, ALLOWED_WORKDIR .. traversal block, and quote breakout guard', () => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
+  const cff = readFileSync(join(REPO_ROOT, 'CITATION.cff'), 'utf8');
+  assert.match(cff, new RegExp(`version:\\s*"${pkg.version.replace(/\./g, '\\.')}"`));
+  const prof = { ...DEFAULT_PROFILE, ALLOWED_WORKDIR: '/public/home/shared/alice' };
+  const trav = generateJobScript(prof, { software: 'gaussian', workdir: '/public/home/shared/alice/../bob/secret' });
+  assert.equal(trav.guardrails.level, 'block');
+  assert.throws(() => generateJobScript(prof, { software: 'gaussian', inputFile: 'mol" -rf / ".gjf' }), /unsafe shell characters/);
+});

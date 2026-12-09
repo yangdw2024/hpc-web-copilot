@@ -1,7 +1,7 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -324,9 +324,10 @@ export function evaluateGuardrails(profile, req) {
       });
       raise('warn');
     } else {
-      const normAllowed = allowedWorkdir.replace(/\/+$/, '');
-      const normReq = reqWorkdir.replace(/\/+$/, '');
-      if (normReq !== normAllowed && !normReq.startsWith(`${normAllowed}/`)) {
+      const hasDotDot = /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(reqWorkdir);
+      const normAllowed = posix.normalize(allowedWorkdir.replace(/\\/g, '/')).replace(/\/+$/, '');
+      const normReq = posix.normalize(reqWorkdir.replace(/\\/g, '/')).replace(/\/+$/, '');
+      if (hasDotDot || (normReq !== normAllowed && !normReq.startsWith(`${normAllowed}/`))) {
         checks.push({
           severity: 'block',
           code: 'WORKDIR_OUTSIDE_ALLOWED',
@@ -439,7 +440,7 @@ export function evaluateGuardrails(profile, req) {
 function validateSafeField(val, label, fallback = '') {
   const clean = sanitizeLineValue(val || fallback);
   if (!clean) return '';
-  if (/[`$;|&<>()\\\r\n]/.test(clean)) {
+  if (/["'`$;|&<>()\\\r\n]/.test(clean)) {
     throw new Error(`${label} contains unsafe shell characters`);
   }
   return clean;
@@ -841,7 +842,7 @@ export function createHpcService({ env = process.env, fetchImpl = fetchJsonLoopb
       return {
         ok: true,
         plugin: 'agy-hpc-copilot',
-        version: '1.2.0',
+        version: '1.2.1',
         platform: process.platform,
         profilesDir,
         profileCount: profiles.length,

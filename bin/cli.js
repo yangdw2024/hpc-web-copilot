@@ -12,6 +12,7 @@ import {
   probeSshCluster,
   resolveProfilesDir,
   validatePort,
+  validatePortalUrl,
   validateProfileId,
 } from '../antigravity-plugin/agy-hpc-copilot/sidecars/hpc_copilot_hub/hpc_service.mjs'
 
@@ -369,6 +370,10 @@ async function run() {
     if (cmd === 'qr-handoff') {
       const stage = opts.complete ? 'complete' : 'begin'
       const cdpPort = validatePort(opts.port || 9222, 9222)
+      if (opts.url) validatePortalUrl(opts.url)
+      for (const [k, v] of [['url', opts.url], ['qrSelector', opts.qrSelector], ['urlContains', opts.urlContains]]) {
+        if (v && /[\r\n\0"`%|^<>]/.test(v)) throw new Error(`Invalid unsafe shell character in ${k}`)
+      }
       const cdpUrl = `http://127.0.0.1:${cdpPort}`
       const lbmBin = process.platform === 'win32' ? 'local-browser-mcp.cmd' : 'local-browser-mcp'
       const cliArgs = ['wait-for-human', `--${stage}`, '--cdp-url', cdpUrl, '--no-auto-launch', '--json']
