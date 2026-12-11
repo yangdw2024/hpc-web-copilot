@@ -4,6 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24932721.svg)](https://doi.org/10.5281/zenodo.24932721)
+[![Release](https://img.shields.io/github/v/release/yangdw2024/hpc-web-copilot?style=flat-square&color=2563eb&label=Release)](https://github.com/yangdw2024/hpc-web-copilot/releases) [![CI](https://img.shields.io/github/actions/workflow/status/yangdw2024/hpc-web-copilot/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/yangdw2024/hpc-web-copilot/actions/workflows/ci.yml) [![Website](https://img.shields.io/badge/Website-Live_Portal-2563eb?style=flat-square&logo=githubpages&logoColor=white)](https://yangdw2024.github.io/hpc-web-copilot/) [![Platform](https://img.shields.io/badge/platform-Windows_%7C_macOS_%7C_Linux-475569?style=flat-square)](https://yangdw2024.github.io/hpc-web-copilot/)
 
 ![HPC Web & SSH Copilot Antigravity Sidecar Demo](docs/media/demo.gif)
 
@@ -130,3 +131,10 @@ git clone https://github.com/yangdw2024/hpc-web-copilot.git ~/.dsh/skills/hpc-we
 ## License
 
 [MIT](LICENSE)
+
+---
+
+## Governance & Resources
+
+- **Interactive Website**: [https://yangdw2024.github.io/hpc-web-copilot/](https://yangdw2024.github.io/hpc-web-copilot/)
+- **Trust & Policies**: [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
